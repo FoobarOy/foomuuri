@@ -178,5 +178,9 @@ can be specified if required.
 
 ## try_reload_timeout
 
-`try_reload_timeout` (default: `15`) is the timeout, in seconds, for the
-`foomuuri try-reload` command.
+`try_reload_timeout` (default: `15`) is the confirmation timeout, in
+seconds, for the `foomuuri try-reload` command. `foomuuri try-reload` loads
+the new configuration and asks for confirmation, automatically reverting to
+the previous ruleset if no confirmation is received within this timeout.
+This is useful when editing firewall rules on a remote system over SSH to
+avoid locking yourself out.

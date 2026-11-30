@@ -67,8 +67,8 @@ emulation for NetworkManager's zone support.
 : Same as **start**, followed by **iplist refresh**.
 
 **try-reload**
-: Same as **reload**, ask confirmation to keep new config. Revert back to
-old config if no reply.
+: Same as **reload**, with timed confirmation to keep new config. This will
+automatically revert to old ruleset if no confirmation is received.
 
 **status**
 : Show current status: running, zone-interface mapping.

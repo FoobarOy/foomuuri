@@ -6475,7 +6475,7 @@ Available COMMANDs:
   start        Load configuration files and generate ruleset
   stop         Remove ruleset
   reload       Same as start, followed by iplist refresh
-  try-reload   Same as reload, ask confirmation to keep new config
+  try-reload   Same as reload, with timed confirmation and auto-revert
   status       Show current status: running, zone-interface mapping
   check        Verify configuration files
   block        Load "block all traffic" ruleset

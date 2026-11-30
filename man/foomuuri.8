@@ -52,8 +52,9 @@ Remove ruleset from kernel.
 Same as \f[B]start\f[R], followed by \f[B]iplist refresh\f[R].
 .TP
 \f[B]try\-reload\f[R]
-Same as \f[B]reload\f[R], ask confirmation to keep new config.
-Revert back to old config if no reply.
+Same as \f[B]reload\f[R], with timed confirmation to keep new config.
+This will automatically revert to old ruleset if no confirmation is
+received.
 .TP
 \f[B]status\f[R]
 Show current status: running, zone\-interface mapping.

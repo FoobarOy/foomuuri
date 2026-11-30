@@ -28,6 +28,15 @@ files. The following is a recommendation, not a rule:
 Raw `nftables` rules can be written to `/etc/foomuuri/*.nft` and will be
 included in the generated ruleset.
 
+After editing configuration files, validate the syntax with `foomuuri check`
+and apply the changes with `foomuuri reload` (or
+`systemctl reload foomuuri.service`). When working on a remote system over
+SSH, use `foomuuri try-reload` instead: it loads the new configuration and
+prompts for confirmation, automatically rolling back to the previous ruleset
+if no confirmation is given within
+[`try_reload_timeout`](section/foomuuri.md#try_reload_timeout) seconds
+(default: 15). This prevents accidentally locking yourself out.
+
 
 ## Zone Names
 
