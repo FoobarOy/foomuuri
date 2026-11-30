@@ -18,109 +18,216 @@ foomuuri - multizone bidirectional nftables firewall
 
 # DESCRIPTION
 
-**Foomuuri** is a firewall generator for nftables based on the concept of
-zones. It is suitable for all systems from personal machines to corporate
-firewalls, and supports advanced features such as a rich rule language,
+**Foomuuri** is a multizone bidirectional firewall generator for nftables. It
+is suitable for systems ranging from personal laptops to corporate router
+firewalls. It supports advanced features such as a rich rule language,
 IPv4/IPv6 rule splitting, dynamic DNS lookups, a D-Bus API and firewalld
 emulation for NetworkManager's zone support.
+
+Traffic filtering is organized into zones (such as `localhost`, `public`,
+`internal`, and `dmz`) and directional `zone-zone` rule sections covering
+incoming, outgoing, and forwarded packets.
 
 
 # OPTIONS
 
 **\--help**
-: Print help and exit.
+: Print command-line help message and exit.
 
 **\--version**
 : Print version information and exit.
 
 **\--verbose**
-: Verbose output.
+: Increase output verbosity. Can be specified multiple times for more detailed
+output.
 
 **\--quiet**
-: Be quiet.
+: Decrease output verbosity. Specify once to suppress warnings, or twice to
+also suppress error messages.
 
 **\--force**
-: Force some operations, don't check anything.
+: Force operations and skip extra checks.
 
 **\--soft**
-: Don't force operations, check more.
+: Perform additional checks and avoid redundant operations. For example,
+**iplist refresh** checks configured refresh intervals before fetching new
+data from URLs or DNS and updates only modified sets.
 
 **\--fork**
-: Fork as a background daemon process.
+: Fork as a background daemon process (used with **dbus** and **monitor**).
 
 **\--syslog**
-: Enable syslog logging.
+: Send log messages to syslog in addition to standard output.
 
 **\--set=OPTION=VALUE**
-: Set foomuuri{} config OPTION to VALUE.
+: Override a `foomuuri{}` configuration *OPTION* with *VALUE* (for example,
+`--set=try_reload_timeout=30`).
 
 
 # COMMANDS
 
 **start**
-: Load configuration files, generate new ruleset and load it to kernel.
+: Read configuration files, generate a new nftables ruleset, validate it, and
+load it into the kernel.
 
 **stop**
-: Remove ruleset from kernel.
+: Remove the Foomuuri nftables table and rules from the kernel.
 
 **reload**
-: Same as **start**, followed by **iplist refresh**.
+: Reload the firewall configuration. Equivalent to running **start** followed
+by **iplist refresh**.
 
 **try-reload**
-: Same as **reload**, with timed confirmation to keep new config. This will
-automatically revert to old ruleset if no confirmation is received.
+: Same as **reload**, with a timed confirmation prompt (default: 15 seconds)
+to keep the new configuration. Automatically reverts to the previous ruleset
+if no confirmation is received within the timeout. Recommended when editing
+firewall rules on a remote system over SSH to prevent accidental lockouts.
 
 **status**
-: Show current status: running, zone-interface mapping.
+: Show current operational status: whether Foomuuri, `foomuuri-dbus`, and
+`foomuuri-monitor` are running, and the active interface-to-zone mapping.
 
 **check**
-: Load configuration files and verify syntax.
+: Read configuration files, generate the ruleset, and verify its syntax with
+`nft --check` without loading it into the kernel.
 
 **block**
-: Load "block all traffic" ruleset to kernel.
+: Load the "block all traffic" ruleset (`/usr/share/foomuuri/block.fw`) into
+the kernel, dropping all incoming, outgoing, and forwarded packets.
 
 **ruleset list [ZONE-ZONE]...**
-: List active ruleset currently loaded to kernel. Include whole
-ruleset or only specified **ZONE-ZONE**.
+: List the active ruleset currently loaded in the kernel. Lists the entire
+ruleset by default, or only the specified **ZONE-ZONE** pair(s).
 
 **macro list [NAME | VALUE]...**
-: List all macros or macros with specified NAME(s) or VALUE(s).
+: List all predefined and user-defined macros, or filter the output to macros
+matching the specified *NAME*(s) or expansion *VALUE*(s).
 
 **counter list [COUNTER]...**
-: List all or specified named COUNTER(s).
+: List packet and byte counts for all or specified named *COUNTER*(s).
 
 **counter reset [COUNTER]...**
-: Reset all or specified named COUNTER(s) values.
+: Reset packet and byte counts to zero for all or specified named
+*COUNTER*(s).
 
 **iplist status [IPLIST]...**
-: List number of entries of all or specified IPLIST(s).
+: List the number of active entries in all or specified *IPLIST*(s)
+(for example, `@blacklist`).
 
 **iplist list [IPLIST]... [IPADDRESS]...**
-: List entries of all or specified IPLIST(s) containing IPADDRESS(es).
+: List active entries and their expiration timeouts for all or specified
+*IPLIST*(s). If *IPADDRESS*(es) or subnets are given, only matching or
+containing entries are shown.
 
 **iplist add IPLIST [TIMEOUT] IPADDRESS [IPADDRESS]...**
-: Add or refresh IPADDRESS(es) to IPLIST. TIMEOUT format is the same as in
-iplist{} section, for example "4h".
+: Dynamically add or refresh *IPADDRESS*(es) in *IPLIST*. The optional
+*TIMEOUT* uses the same duration format as the `iplist{}` section, for
+example `4h` or `7d`.
 
 **iplist del IPLIST IPADDRESS [IPADDRESS]...**
-: Delete IPADDRESS(es) from IPLIST.
+: Delete *IPADDRESS*(es) from *IPLIST*.
 
 **iplist flush [IPLIST]...**
-: Delete all added IP addresses from all or specified IPLIST(s).
+: Delete all entries from all or specified *IPLIST*(s).
 
 **iplist refresh [IPLIST]...**
-: Refresh all or specified IPLIST(s) now. With the **-\-soft** option, the
-refresh interval is checked before fetching new values from the URL or DNS.
+: Refresh DNS, URL, and file sources for all or specified *IPLIST*(s)
+immediately. With the **\--soft** option, the configured refresh interval is
+checked before fetching new values from the URL or DNS.
 
 **set interface INTERFACE zone {ZONE | -}**
-: Change INTERFACE to ZONE, or remove from all zones.
+: Dynamically move network *INTERFACE* to *ZONE*, or use `-` to remove it
+from all zones, via the Foomuuri D-Bus service.
+
+**dbus**
+: Start the Foomuuri D-Bus daemon (normally managed by
+`foomuuri-dbus.service`).
+
+**monitor**
+: Start the network connectivity monitor daemon (normally managed by
+`foomuuri-monitor.service`).
+
+
+# CONFIGURATION
+
+User configuration files are read from */etc/foomuuri/\*.conf* in
+alphabetical order, including all subdirectories. Static default definitions
+(such as predefined service macros) are read from
+*/usr/share/foomuuri/\*.conf* and can be overridden in */etc/foomuuri/*. Raw
+nftables rules can be placed in */etc/foomuuri/\*.nft*.
+
+
+## Example
+
+A typical host firewall configuration in */etc/foomuuri/foomuuri.conf*:
+
+```
+zone {
+  localhost
+  public  *  # All network interfaces belong to zone "public"
+}
+
+public-localhost {  # Allow specified incoming traffic
+  dhcp-client
+  dhcpv6-client
+  ping
+  ssh
+  drop log
+}
+
+localhost-public {  # Allow all outgoing traffic
+  accept
+}
+```
+
+
+# SYSTEMD UNITS
+
+**foomuuri.service**
+: Main systemd service that loads the firewall ruleset at boot before network
+interfaces are brought up.
+
+**foomuuri-boot.service**
+: Early-boot service that loads the previous known-good ruleset
+(*/var/lib/foomuuri/good.fw*) as a fallback before **foomuuri.service** runs.
+
+**foomuuri-dbus.service**
+: D-Bus daemon handling runtime zone-interface changes and optional firewalld
+D-Bus emulation for NetworkManager.
+
+**foomuuri-iplist.timer**, **foomuuri-iplist.service**
+: Periodic timer (every 15 minutes by default) that refreshes DNS, URL, and
+file sources for configured **iplist** sets.
+
+**foomuuri-monitor.service**
+: Network connectivity monitor daemon.
 
 
 # FILES
 
-**Foomuuri** reads configuration files from */etc/foomuuri/\*.conf*.
-See <https://foomuuri.foobar.fi/latest/example/host-firewall/> for example
-configuration.
+*/etc/foomuuri/\*.conf*
+: User configuration files.
+
+*/etc/foomuuri/\*.nft*
+: Raw nftables rules included in the generated ruleset.
+
+*/usr/share/foomuuri/\*.conf*
+: Default configuration files and predefined service macros.
+
+*/usr/share/foomuuri/block.fw*
+: Static "block all traffic" ruleset used by **foomuuri block**.
+
+*/var/lib/foomuuri/good.fw*
+: Previous known-good ruleset.
+
+*/var/lib/foomuuri/iplist-cache.json*
+: Persistent cache for resolved and manually added **iplist** entries.
+
+*/var/lib/foomuuri/monitor.statistics*
+: Network connectivity monitor status and latency statistics.
+
+*/run/foomuuri/\**
+: Runtime PID files for `foomuuri-dbus` and `foomuuri-monitor`.
 
 
 # AUTHORS
@@ -134,5 +241,7 @@ Submit bug reports <https://github.com/FoobarOy/foomuuri/issues>
 
 
 # SEE ALSO
+
+**nft**(8), **prometheus-foomuuri-exporter**(1)
 
 Full documentation <https://foomuuri.foobar.fi/latest/>

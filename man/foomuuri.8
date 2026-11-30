@@ -6,109 +6,225 @@ foomuuri \- multizone bidirectional nftables firewall
 .SH SYNOPSIS
 \f[B]foomuuri\f[R] [\f[I]OPTIONS\f[R]] \f[I]COMMAND\f[R]
 .SH DESCRIPTION
-\f[B]Foomuuri\f[R] is a firewall generator for nftables based on the
-concept of zones.
-It is suitable for all systems from personal machines to corporate
-firewalls, and supports advanced features such as a rich rule language,
-IPv4/IPv6 rule splitting, dynamic DNS lookups, a D\-Bus API and
-firewalld emulation for NetworkManager\(cqs zone support.
+\f[B]Foomuuri\f[R] is a multizone bidirectional firewall generator for
+nftables.
+It is suitable for systems ranging from personal laptops to corporate
+router firewalls.
+It supports advanced features such as a rich rule language, IPv4/IPv6
+rule splitting, dynamic DNS lookups, a D\-Bus API and firewalld
+emulation for NetworkManager\(cqs zone support.
+.PP
+Traffic filtering is organized into zones (such as \f[CR]localhost\f[R],
+\f[CR]public\f[R], \f[CR]internal\f[R], and \f[CR]dmz\f[R]) and
+directional \f[CR]zone\-zone\f[R] rule sections covering incoming,
+outgoing, and forwarded packets.
 .SH OPTIONS
 .TP
 \f[B]\-\-help\f[R]
-Print help and exit.
+Print command\-line help message and exit.
 .TP
 \f[B]\-\-version\f[R]
 Print version information and exit.
 .TP
 \f[B]\-\-verbose\f[R]
-Verbose output.
+Increase output verbosity.
+Can be specified multiple times for more detailed output.
 .TP
 \f[B]\-\-quiet\f[R]
-Be quiet.
+Decrease output verbosity.
+Specify once to suppress warnings, or twice to also suppress error
+messages.
 .TP
 \f[B]\-\-force\f[R]
-Force some operations, don\(cqt check anything.
+Force operations and skip extra checks.
 .TP
 \f[B]\-\-soft\f[R]
-Don\(cqt force operations, check more.
+Perform additional checks and avoid redundant operations.
+For example, \f[B]iplist refresh\f[R] checks configured refresh
+intervals before fetching new data from URLs or DNS and updates only
+modified sets.
 .TP
 \f[B]\-\-fork\f[R]
-Fork as a background daemon process.
+Fork as a background daemon process (used with \f[B]dbus\f[R] and
+\f[B]monitor\f[R]).
 .TP
 \f[B]\-\-syslog\f[R]
-Enable syslog logging.
+Send log messages to syslog in addition to standard output.
 .TP
 \f[B]\-\-set=OPTION=VALUE\f[R]
-Set foomuuri{} config OPTION to VALUE.
+Override a \f[CR]foomuuri{}\f[R] configuration \f[I]OPTION\f[R] with
+\f[I]VALUE\f[R] (for example, \f[CR]\-\-set=try_reload_timeout=30\f[R]).
 .SH COMMANDS
 .TP
 \f[B]start\f[R]
-Load configuration files, generate new ruleset and load it to kernel.
+Read configuration files, generate a new nftables ruleset, validate it,
+and load it into the kernel.
 .TP
 \f[B]stop\f[R]
-Remove ruleset from kernel.
+Remove the Foomuuri nftables table and rules from the kernel.
 .TP
 \f[B]reload\f[R]
-Same as \f[B]start\f[R], followed by \f[B]iplist refresh\f[R].
+Reload the firewall configuration.
+Equivalent to running \f[B]start\f[R] followed by \f[B]iplist
+refresh\f[R].
 .TP
 \f[B]try\-reload\f[R]
-Same as \f[B]reload\f[R], with timed confirmation to keep new config.
-This will automatically revert to old ruleset if no confirmation is
-received.
+Same as \f[B]reload\f[R], with a timed confirmation prompt (default: 15
+seconds) to keep the new configuration.
+Automatically reverts to the previous ruleset if no confirmation is
+received within the timeout.
+Recommended when editing firewall rules on a remote system over SSH to
+prevent accidental lockouts.
 .TP
 \f[B]status\f[R]
-Show current status: running, zone\-interface mapping.
+Show current operational status: whether Foomuuri,
+\f[CR]foomuuri\-dbus\f[R], and \f[CR]foomuuri\-monitor\f[R] are running,
+and the active interface\-to\-zone mapping.
 .TP
 \f[B]check\f[R]
-Load configuration files and verify syntax.
+Read configuration files, generate the ruleset, and verify its syntax
+with \f[CR]nft \-\-check\f[R] without loading it into the kernel.
 .TP
 \f[B]block\f[R]
-Load \(lqblock all traffic\(rq ruleset to kernel.
+Load the \(lqblock all traffic\(rq ruleset
+(\f[CR]/usr/share/foomuuri/block.fw\f[R]) into the kernel, dropping all
+incoming, outgoing, and forwarded packets.
 .TP
 \f[B]ruleset list [ZONE\-ZONE]\&...\f[R]
-List active ruleset currently loaded to kernel.
-Include whole ruleset or only specified \f[B]ZONE\-ZONE\f[R].
+List the active ruleset currently loaded in the kernel.
+Lists the entire ruleset by default, or only the specified
+\f[B]ZONE\-ZONE\f[R] pair(s).
 .TP
 \f[B]macro list [NAME | VALUE]\&...\f[R]
-List all macros or macros with specified NAME(s) or VALUE(s).
+List all predefined and user\-defined macros, or filter the output to
+macros matching the specified \f[I]NAME\f[R](s) or expansion
+\f[I]VALUE\f[R](s).
 .TP
 \f[B]counter list [COUNTER]\&...\f[R]
-List all or specified named COUNTER(s).
+List packet and byte counts for all or specified named
+\f[I]COUNTER\f[R](s).
 .TP
 \f[B]counter reset [COUNTER]\&...\f[R]
-Reset all or specified named COUNTER(s) values.
+Reset packet and byte counts to zero for all or specified named
+\f[I]COUNTER\f[R](s).
 .TP
 \f[B]iplist status [IPLIST]\&...\f[R]
-List number of entries of all or specified IPLIST(s).
+List the number of active entries in all or specified
+\f[I]IPLIST\f[R](s) (for example, \f[CR]\(atblacklist\f[R]).
 .TP
 \f[B]iplist list [IPLIST]\&... [IPADDRESS]\&...\f[R]
-List entries of all or specified IPLIST(s) containing IPADDRESS(es).
+List active entries and their expiration timeouts for all or specified
+\f[I]IPLIST\f[R](s).
+If \f[I]IPADDRESS\f[R](es) or subnets are given, only matching or
+containing entries are shown.
 .TP
 \f[B]iplist add IPLIST [TIMEOUT] IPADDRESS [IPADDRESS]\&...\f[R]
-Add or refresh IPADDRESS(es) to IPLIST.
-TIMEOUT format is the same as in iplist{} section, for example
-\(lq4h\(rq.
+Dynamically add or refresh \f[I]IPADDRESS\f[R](es) in \f[I]IPLIST\f[R].
+The optional \f[I]TIMEOUT\f[R] uses the same duration format as the
+\f[CR]iplist{}\f[R] section, for example \f[CR]4h\f[R] or \f[CR]7d\f[R].
 .TP
 \f[B]iplist del IPLIST IPADDRESS [IPADDRESS]\&...\f[R]
-Delete IPADDRESS(es) from IPLIST.
+Delete \f[I]IPADDRESS\f[R](es) from \f[I]IPLIST\f[R].
 .TP
 \f[B]iplist flush [IPLIST]\&...\f[R]
-Delete all added IP addresses from all or specified IPLIST(s).
+Delete all entries from all or specified \f[I]IPLIST\f[R](s).
 .TP
 \f[B]iplist refresh [IPLIST]\&...\f[R]
-Refresh all or specified IPLIST(s) now.
-With the \f[B]\-\-soft\f[R] option, the refresh interval is checked
-before fetching new values from the URL or DNS.
+Refresh DNS, URL, and file sources for all or specified
+\f[I]IPLIST\f[R](s) immediately.
+With the \f[B]\-\-soft\f[R] option, the configured refresh interval is
+checked before fetching new values from the URL or DNS.
 .TP
 \f[B]set interface INTERFACE zone {ZONE | \-}\f[R]
-Change INTERFACE to ZONE, or remove from all zones.
+Dynamically move network \f[I]INTERFACE\f[R] to \f[I]ZONE\f[R], or use
+\f[CR]\-\f[R] to remove it from all zones, via the Foomuuri D\-Bus
+service.
+.TP
+\f[B]dbus\f[R]
+Start the Foomuuri D\-Bus daemon (normally managed by
+\f[CR]foomuuri\-dbus.service\f[R]).
+.TP
+\f[B]monitor\f[R]
+Start the network connectivity monitor daemon (normally managed by
+\f[CR]foomuuri\-monitor.service\f[R]).
+.SH CONFIGURATION
+User configuration files are read from \f[I]/etc/foomuuri/*.conf\f[R] in
+alphabetical order, including all subdirectories.
+Static default definitions (such as predefined service macros) are read
+from \f[I]/usr/share/foomuuri/*.conf\f[R] and can be overridden in
+\f[I]/etc/foomuuri/\f[R].
+Raw nftables rules can be placed in \f[I]/etc/foomuuri/*.nft\f[R].
+.SS Example
+A typical host firewall configuration in
+\f[I]/etc/foomuuri/foomuuri.conf\f[R]:
+.IP
+.EX
+zone {
+  localhost
+  public  *  # All network interfaces belong to zone \(dqpublic\(dq
+}
+
+public\-localhost {  # Allow specified incoming traffic
+  dhcp\-client
+  dhcpv6\-client
+  ping
+  ssh
+  drop log
+}
+
+localhost\-public {  # Allow all outgoing traffic
+  accept
+}
+.EE
+.SH SYSTEMD UNITS
+.TP
+\f[B]foomuuri.service\f[R]
+Main systemd service that loads the firewall ruleset at boot before
+network interfaces are brought up.
+.TP
+\f[B]foomuuri\-boot.service\f[R]
+Early\-boot service that loads the previous known\-good ruleset
+(\f[I]/var/lib/foomuuri/good.fw\f[R]) as a fallback before
+\f[B]foomuuri.service\f[R] runs.
+.TP
+\f[B]foomuuri\-dbus.service\f[R]
+D\-Bus daemon handling runtime zone\-interface changes and optional
+firewalld D\-Bus emulation for NetworkManager.
+.TP
+\f[B]foomuuri\-iplist.timer\f[R], \f[B]foomuuri\-iplist.service\f[R]
+Periodic timer (every 15 minutes by default) that refreshes DNS, URL,
+and file sources for configured \f[B]iplist\f[R] sets.
+.TP
+\f[B]foomuuri\-monitor.service\f[R]
+Network connectivity monitor daemon.
 .SH FILES
-\f[B]Foomuuri\f[R] reads configuration files from
-\f[I]/etc/foomuuri/*.conf\f[R].
-See \c
-.UR https://foomuuri.foobar.fi/latest/example/host-firewall/
-.UE \c
-\ for example configuration.
+.TP
+\f[I]/etc/foomuuri/*.conf\f[R]
+User configuration files.
+.TP
+\f[I]/etc/foomuuri/*.nft\f[R]
+Raw nftables rules included in the generated ruleset.
+.TP
+\f[I]/usr/share/foomuuri/*.conf\f[R]
+Default configuration files and predefined service macros.
+.TP
+\f[I]/usr/share/foomuuri/block.fw\f[R]
+Static \(lqblock all traffic\(rq ruleset used by \f[B]foomuuri
+block\f[R].
+.TP
+\f[I]/var/lib/foomuuri/good.fw\f[R]
+Previous known\-good ruleset.
+.TP
+\f[I]/var/lib/foomuuri/iplist\-cache.json\f[R]
+Persistent cache for resolved and manually added \f[B]iplist\f[R]
+entries.
+.TP
+\f[I]/var/lib/foomuuri/monitor.statistics\f[R]
+Network connectivity monitor status and latency statistics.
+.TP
+\f[I]/run/foomuuri/*\f[R]
+Runtime PID files for \f[CR]foomuuri\-dbus\f[R] and
+\f[CR]foomuuri\-monitor\f[R].
 .SH AUTHORS
 Kim B. Heino, b\(atbbbs.net, Foobar Oy
 .SH BUG REPORTS
@@ -116,6 +232,8 @@ Submit bug reports \c
 .UR https://github.com/FoobarOy/foomuuri/issues
 .UE \c
 .SH SEE ALSO
+\f[B]nft\f[R](8), \f[B]prometheus\-foomuuri\-exporter\f[R](1)
+.PP
 Full documentation \c
 .UR https://foomuuri.foobar.fi/latest/
 .UE \c
