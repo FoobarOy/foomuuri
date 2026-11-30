@@ -5910,13 +5910,11 @@ def command_try_reload() -> int:
     else:
         warning('Revert to old config')
     save_file(
-        state_file('good_file'),
+        state_file('next_file'),
         ['table inet foomuuri', 'delete table inet foomuuri', '', old_rules],
     )
-    return (
-        run_program_rc(CONFIG.nft_bin + ['--file', state_file('good_file')])
-        + 2
-    )
+    INTERNAL.command = 'start'
+    return apply_final() + 2  # Always return error
 
 
 def seconds_to_human(seconds: int) -> str:
