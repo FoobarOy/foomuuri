@@ -45,17 +45,54 @@ public-localhost {
 A macro can include other macros, as `googlemeet` does in the example
 above.
 
-Using `;` in a macro splits it into multiple rule lines. You must use it
-when a macro combines two different rules, such as `tcp 443` and
-`udp 443` in the `https` macro, or `udp XXX` and `https` in the
-`googlemeet` macro. Do not use it when defining a list of items (IP
-addresses, for example) for a single rule, as in `good_hosts`.
-
 All
 [known macros](https://github.com/FoobarOy/foomuuri/blob/main/etc/default.services.conf)
 can be listed with `foomuuri macro list`.
 
-Macro expansion can be skipped by writing a word in quotes, for example,
+
+## Macro Expansion
+
+Macro expansion is not a simple text search-and-replace. Using `;` in a
+macro splits the rule into multiple rule lines, and any remaining parts of
+the rule are included in every expanded line.
+
+You must use `;` when a macro combines two different rules, such as
+`tcp 443` and `udp 443` in the `https` macro, or `udp XXX` and `https` in
+the `googlemeet` macro. Do not use it when defining a list of items (IP
+addresses, for example) for a single rule, as in `good_hosts`.
+
+For example, because `https` is defined as `tcp 443; udp 443`, the rule:
+
+```
+https saddr 10.0.0.1
+```
+
+expands into two rules, with the trailing `saddr 10.0.0.1` matcher applied
+to both:
+
+```
+tcp 443 saddr 10.0.0.1
+udp 443 saddr 10.0.0.1
+```
+
+If a rule uses multiple macros that contain `;`, the results multiply. For
+example, with macro `my_extra` defined as
+`saddr 10.0.0.1; saddr 192.168.1.1`, the rule:
+
+```
+https my_extra
+```
+
+expands into four rules:
+
+```
+tcp 443 saddr 10.0.0.1
+tcp 443 saddr 192.168.1.1
+udp 443 saddr 10.0.0.1
+udp 443 saddr 192.168.1.1
+```
+
+Macro expansion can be skipped by writing a word in quotes; for example,
 `"ssh"` is kept as `ssh` rather than being expanded to `tcp 22`.
 
 For safety, macro expansion is not performed in the `zone` or `foomuuri`
