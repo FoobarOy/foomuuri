@@ -5,6 +5,10 @@ any destination (zone-any), any source (any-zone), or all traffic
 (any-any). These [rules](../rule/index.md) are processed first, and
 processing then continues to the normal zone-zone rules.
 
+**Beware**: *they do not constitute independent filtering policies*. Their rules
+are only effective within the corresponding zone-zone policies and
+therefore do not apply to traffic that cannot be mapped to a zone.
+
 These rules are not added to
 [`localhost-localhost`](zonezone.md#localhost-localhost) section.
 
