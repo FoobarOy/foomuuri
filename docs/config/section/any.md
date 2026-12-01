@@ -1,19 +1,23 @@
 # zone-any, any-zone, any-any
 
-These sections are similar to a zone-zone section, except that they match
-any destination (zone-any), any source (any-zone), or all traffic
-(any-any). These [rules](../rule/index.md) are processed first, and
-processing then continues to the normal zone-zone rules.
+These sections define common rules, for zone-zone policies
+sharing the same source zone (zone-any), the same destination zone
+(any-zone), or any combination of zones (any-any).
 
-**Beware**: *they do not constitute independent filtering policies*. Their rules
-are only effective within the corresponding zone-zone policies and
-therefore do not apply to traffic that cannot be mapped to a zone.
+At ruleset generation time, these [rules](../rule/index.md) are prepended to the rule
+lists of the corresponding zone-zone policies, thus effectively
+preceding them. Consequently, Foomuuri does not add a final
+`drop log` rule to these sections; it is instead added to the
+specific zone-zone sections.
 
-These rules are not added to
-[`localhost-localhost`](zonezone.md#localhost-localhost) section.
+**Beware**:
+  - [`localhost-localhost`](zonezone.md#localhost-localhost) is an
+    exception — these rules are *never* added to that zone policy.
+  - *These do not constitute independent filtering policies*. Their
+    rules are only effective within the corresponding zone-zone
+    policies and therefore do not apply to traffic that cannot be
+    mapped to a zone.
 
-Foomuuri does not add a final `drop log` rule to these sections; it is
-instead added to the specific zone-zone sections.
 
 Example:
 
