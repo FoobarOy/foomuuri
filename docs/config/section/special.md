@@ -9,8 +9,10 @@ are processed before the normal zone-zone filtering rules.
 * `input` applies to all packets destined for `localhost` (`public-localhost`)
 * `output` applies to all locally generated packets (`localhost-public`)
 
-These sections are normally used to [set](../rule/matcher.md#mark_set) a
-packet's mark value or for [MSS clamping](../rule/misc.md#mss).
+These sections are primarily used to modify packets (such as
+[setting a packet mark](../rule/matcher.md#mark_set) or
+[MSS clamping](../rule/misc.md#mss)), or to immediately `drop` or `reject`
+packets.
 
 Example:
 
@@ -42,10 +44,16 @@ postrouting nat srcnat + 20 {
 }
 ```
 
-These sections are special: a `drop` or `reject` rule drops or rejects the
-packet immediately. The default rule is `accept`, which allows processing
-to continue to other special sections, the zone-zone section, and then
-back to other special sections. All of them must accept the packet for
-it to pass. See the
+These sections are special and cannot be used on their own to allow traffic:
+
+* A `drop` or `reject` rule drops or rejects the packet immediately.
+* An `accept` rule (which is also the default rule in these sections) only
+  accepts the packet within this hook and lets processing continue to other
+  special sections and the [`zone-zone`](zonezone.md) section. An `accept`
+  here is **not** enough to allow traffic through the firewall - the
+  corresponding `zone-zone` section (and all other matching special
+  sections) must also accept the packet for it to pass.
+
+See the
 [Netfilter packet flow diagram](https://upload.wikimedia.org/wikipedia/commons/3/37/Netfilter-packet-flow.svg)
 for the detailed section processing order.

@@ -15,7 +15,9 @@ as part of those `zone-zone` sections:
 * Foomuuri does not add a final `drop log` or `reject log` rule to them;
   the final rule is added to each specific `zone-zone` section instead.
 * They do not apply to traffic on interfaces that cannot be mapped to a
-  zone (use [special sections](special.md) to match unmapped traffic).
+  zone. To drop, reject, or mangle unmapped traffic, use
+  [special sections](special.md); to allow it, assign the interface to a
+  zone (or use a catch-all `*` interface in [`zone`](zone.md)).
 
 Example:
 
