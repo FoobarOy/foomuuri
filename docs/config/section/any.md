@@ -1,15 +1,21 @@
 # zone-any, any-zone, any-any
 
-These sections are similar to a zone-zone section, except that they match
-any destination (zone-any), any source (any-zone), or all traffic
-(any-any). These [rules](../rule/index.md) are processed first, and
-processing then continues to the normal zone-zone rules.
+These sections are similar to a [`zone-zone`](zonezone.md) section, but
+their [rules](../rule/index.md) apply to all `zone-zone` sections that share
+the same source zone (`zone-any`), the same destination zone (`any-zone`),
+or any combination of zones (`any-any`).
 
-These rules are not added to
-[`localhost-localhost`](zonezone.md#localhost-localhost) section.
+At ruleset generation time, Foomuuri prepends these rules to every matching
+`zone-zone` section, except
+[`localhost-localhost`](zonezone.md#localhost-localhost). Because these
+sections are not independent filtering chains, their rules take effect only
+as part of those `zone-zone` sections:
 
-Foomuuri does not add a final `drop log` rule to these sections; it is
-instead added to the specific zone-zone sections.
+* They are processed before the section's own `zone-zone` rules.
+* Foomuuri does not add a final `drop log` or `reject log` rule to them;
+  the final rule is added to each specific `zone-zone` section instead.
+* They do not apply to traffic on interfaces that cannot be mapped to a
+  zone (use [special sections](special.md) to match unmapped traffic).
 
 Example:
 
@@ -36,8 +42,9 @@ localhost-internal {
 }
 ```
 
-The `szone -public` matcher can be used in a rule to exclude it from
-`public-localhost`. Example:
+The `szone` and `dzone` matchers can be used to restrict a rule to specific
+zones, or negated (such as `szone -public` or `dzone -public`) to exclude
+specific zones. Example:
 
 ```
 any-localhost {
@@ -62,3 +69,6 @@ evaluated in the following order:
 3. `localhost-any` rules
 4. `localhost-public` rules (the final rule is added here even if
    `localhost-public` is missing from the configuration)
+
+Within the resulting `zone-zone` section, rules are still ordered according
+to the standard [`zone-zone` processing order](zonezone.md#processing-order).
