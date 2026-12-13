@@ -207,8 +207,9 @@ access during the first few minutes after a reboot.
 Iplists can be manipulated from the command line, for example, by an
 external `fail2ban` program. The command `foomuuri iplist add IPLIST
 ipaddress` adds an IP address to `IPLIST`. Other available commands are
-`foomuuri iplist list`, `foomuuri iplist del`, and `foomuuri iplist flush`.
-See the command line help for full usage details.
+`foomuuri iplist status`, `foomuuri iplist list`, `foomuuri iplist del`,
+`foomuuri iplist flush`, and `foomuuri iplist refresh`. See the command
+line help or `man foomuuri` for full usage details.
 
 Example:
 

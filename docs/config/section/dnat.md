@@ -28,6 +28,9 @@ dnat {
 
   # HTTP traffic to localhost coming from interface eth3 is DNAT'ed to 10.0.0.6
   iifname eth3 oifname lo http dnat 10.0.0.6
+
+  # IPv6-to-IPv6 Network Prefix Translation (NPTv6)
+  iifname eth2 daddr 2a03:1111:222:8888::/64 dnat_prefix fd00:f00:4444::/64
 }
 ```
 

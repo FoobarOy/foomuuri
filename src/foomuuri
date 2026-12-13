@@ -478,7 +478,7 @@ class IPListOptions(TypedConfig):
         Option is either a a string in option=value format,
         or specific word.
         """
-        shortcuts = {
+        shortcuts = {  # Old obsolete format
             '-start': ('start', False),
             '-merge': ('merge', False),
         }

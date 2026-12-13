@@ -34,6 +34,7 @@ and the `#foomuuri` IRC channel on Libera.Chat.
 * Port knocking support
 * D-Bus API
 * Firewalld emulation for NetworkManager zone support
+* Prometheus exporter for ruleset and connectivity monitor metrics
 * Support for raw nftables rules
 * Written to use modern nftables features
 

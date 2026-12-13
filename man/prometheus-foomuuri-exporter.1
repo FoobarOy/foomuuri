@@ -36,18 +36,45 @@ Do not export ruleset statistics.
 .TP
 \f[B]\-\-statistics\-file FILENAME\f[R]
 Foomuuri Monitor statistics file name.
+(default: \f[CR]/var/lib/foomuuri/monitor.statistics\f[R])
 .TP
 \f[B]\-\-set\-include REGEXP\f[R]
-Set names to be included to ruleset size statistics.
+Set names to be included in ruleset size statistics.
+(default: \f[CR].\f[R])
 .TP
 \f[B]\-\-set\-exclude REGEXP\f[R]
 Set names to be excluded from ruleset size statistics.
+(default: \f[CR]$\(ha\f[R])
 .TP
 \f[B]\-\-counter\-include REGEXP\f[R]
-Counter names to be included to ruleset traffic statistics.
+Counter names to be included in ruleset traffic statistics.
+(default: \f[CR].\f[R])
 .TP
 \f[B]\-\-counter\-exclude REGEXP\f[R]
 Counter names to be excluded from ruleset traffic statistics.
+(default: \f[CR]$\(ha\f[R])
+.SH METRICS
+The exporter serves the following Prometheus metrics:
+.TP
+\f[B]foomuuri_monitor_up{type, name}\f[R] (gauge)
+Target or group connectivity status (\f[CR]1\f[R] = up, \f[CR]0\f[R] =
+down).
+.TP
+\f[B]foomuuri_monitor_packet_loss_ratio{type, name}\f[R] (gauge)
+Average ping packet loss ratio (\f[CR]0.0\f[R] to \f[CR]1.0\f[R]) for
+each monitor target.
+.TP
+\f[B]foomuuri_monitor_ping_seconds{type, name}\f[R] (gauge)
+Average network round\-trip time in seconds for each monitor target.
+.TP
+\f[B]foomuuri_set_elements{name}\f[R] (gauge)
+Combined number of IPv4 and IPv6 elements in each iplist.
+.TP
+\f[B]foomuuri_counter_bytes_total{name}\f[R] (counter)
+Total bytes matched by each named counter.
+.TP
+\f[B]foomuuri_counter_packets_total{name}\f[R] (counter)
+Total packets matched by each named counter.
 .SH AUTHORS
 Kim B. Heino, b\(atbbbs.net, Foobar Oy
 .SH BUG REPORTS
@@ -55,6 +82,8 @@ Submit bug reports \c
 .UR https://github.com/FoobarOy/foomuuri/issues
 .UE \c
 .SH SEE ALSO
+\f[B]foomuuri\f[R](8)
+.PP
 Full documentation \c
 .UR https://foomuuri.foobar.fi/latest/
 .UE \c

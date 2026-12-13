@@ -47,18 +47,42 @@ to Prometheus.
 
 **\--statistics-file FILENAME**
 : Foomuuri Monitor statistics file name.
+(default: `/var/lib/foomuuri/monitor.statistics`)
 
 **\--set-include REGEXP**
-: Set names to be included to ruleset size statistics.
+: Set names to be included in ruleset size statistics. (default: `.`)
 
 **\--set-exclude REGEXP**
-: Set names to be excluded from ruleset size statistics.
+: Set names to be excluded from ruleset size statistics. (default: `$^`)
 
 **\--counter-include REGEXP**
-: Counter names to be included to ruleset traffic statistics.
+: Counter names to be included in ruleset traffic statistics. (default: `.`)
 
 **\--counter-exclude REGEXP**
-: Counter names to be excluded from ruleset traffic statistics.
+: Counter names to be excluded from ruleset traffic statistics. (default: `$^`)
+
+
+# METRICS
+
+The exporter serves the following Prometheus metrics:
+
+**foomuuri_monitor_up{type, name}** (gauge)
+: Target or group connectivity status (`1` = up, `0` = down).
+
+**foomuuri_monitor_packet_loss_ratio{type, name}** (gauge)
+: Average ping packet loss ratio (`0.0` to `1.0`) for each monitor target.
+
+**foomuuri_monitor_ping_seconds{type, name}** (gauge)
+: Average network round-trip time in seconds for each monitor target.
+
+**foomuuri_set_elements{name}** (gauge)
+: Combined number of IPv4 and IPv6 elements in each iplist.
+
+**foomuuri_counter_bytes_total{name}** (counter)
+: Total bytes matched by each named counter.
+
+**foomuuri_counter_packets_total{name}** (counter)
+: Total packets matched by each named counter.
 
 
 # AUTHORS
@@ -72,5 +96,7 @@ Submit bug reports <https://github.com/FoobarOy/foomuuri/issues>
 
 
 # SEE ALSO
+
+**foomuuri**(8)
 
 Full documentation <https://foomuuri.foobar.fi/latest/>

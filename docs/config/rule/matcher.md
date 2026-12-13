@@ -40,6 +40,8 @@ Port number can be:
 * Range and a number, `80 443 8880-9000`
 * Negative number, `-443`, matching everything but 443
 * Multiple negative numbers, `-80 -443`, matching everything but 80 or 443
+* Comparison operator: `==` (equal, the default), `!=` (not equal), `<`,
+  `>`, `<=`, `>=`, for example `tcp dport >= 1024` or `tcp != 80 443`
 
 
 ### saddr, daddr
@@ -324,13 +326,18 @@ forward {
 
 ### dscp
 
-Matches the packet's Differentiated Services Code Point (DSCP) value.
+Matches the packet's Differentiated Services Code Point (DSCP) value, either
+as a numeric value (decimal or hex) or standard DSCP name (`cs0`–`cs7`,
+`af11`–`af43`, `ef`). Multiple values and negative values (`-value`,
+matching all other DSCP values) can also be specified.
+
 Example:
 
 ```
 internal-public {
   saddr 10.0.0.4 dscp 10
   dscp af13
+  dscp -cs1 -cs2
 }
 ```
 

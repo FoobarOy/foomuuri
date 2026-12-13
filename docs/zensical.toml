@@ -38,6 +38,7 @@ nav = [
     ]},
     {"Tools" = [
         {"Connectivity Monitor" =  "tool/monitor.md"},
+        {"Prometheus Exporter" = "tool/prometheus.md"},
     ]},
     {"FAQ" = "faq.md"},
 ]
