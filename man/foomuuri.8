@@ -127,7 +127,9 @@ The optional \f[I]TIMEOUT\f[R] uses the same duration format as the
 Delete \f[I]IPADDRESS\f[R](es) from \f[I]IPLIST\f[R].
 .TP
 \f[B]iplist flush [IPLIST]\&...\f[R]
-Delete all entries from all or specified \f[I]IPLIST\f[R](s).
+Delete all dynamically added entries from all or specified
+\f[I]IPLIST\f[R](s), restoring any static and cached entries from the
+configuration.
 .TP
 \f[B]iplist refresh [IPLIST]\&...\f[R]
 Refresh DNS, URL, and file sources for all or specified

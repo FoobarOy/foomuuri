@@ -128,7 +128,8 @@ example `4h` or `7d`.
 : Delete *IPADDRESS*(es) from *IPLIST*.
 
 **iplist flush [IPLIST]...**
-: Delete all entries from all or specified *IPLIST*(s).
+: Delete all dynamically added entries from all or specified *IPLIST*(s),
+restoring any static and cached entries from the configuration.
 
 **iplist refresh [IPLIST]...**
 : Refresh DNS, URL, and file sources for all or specified *IPLIST*(s)

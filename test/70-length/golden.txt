@@ -196,6 +196,7 @@ table inet foomuuri {
 		}
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
+		ip protocol tcp ip hdrlength > 5 drop
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop
 	}
@@ -280,6 +281,11 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-public DROP " level info flags skuid
 		drop
+	}
+
+	chain filter_input_-310 {
+		type filter hook input priority -310
+		ip protocol tcp ip hdrlength > 5 drop
 	}
 
 	set _lograte_set_4 {

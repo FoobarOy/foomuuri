@@ -2786,6 +2786,8 @@ def rule_matchers(  # ruff: ignore[too-many-locals]
         return None  # multi/broadcast doesn't match
     if ipv == 6 and rule.cast == 'broadcast':
         return None  # broadcast is ipv4 only
+    if ipv == 6 and rule.hdrlength:
+        return None  # hdrlength is ipv4 only
     if skip_icmp and rule.protocol in {'icmp', 'icmpv6'}:
         return None
     if skip_options and rule.mss:  # Handled in output_options()
@@ -2860,8 +2862,7 @@ def rule_matchers(  # ruff: ignore[too-many-locals]
         )
     if rule.hdrlength:
         length += (
-            f'{"ip" if ipv == 4 else "ip6"} hdrlength '
-            f'{single_or_set(rule.hdrlength, rule.fileline)} '
+            f'ip hdrlength {single_or_set(rule.hdrlength, rule.fileline)} '
         )
 
     dscp = ''
@@ -6633,6 +6634,7 @@ Available COMMANDs:
 
 Available OPTIONS:
 
+  --help       Print this help
   --version    Print version
   --verbose    Verbose output
   --quiet      Be quiet

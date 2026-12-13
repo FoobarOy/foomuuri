@@ -20,8 +20,9 @@ foomuuri {
 `log_rate` (default: `"1/second burst 3"`) is the default logging rate per
 source IP address. By default, the first three entries per source IP
 address are logged, followed by one additional entry per second. The rate
-[specification](../rule/ratelimit.md#global_rate) follows the same format
-as in a rate limit rule.
+[specification](../rule/ratelimit.md#global_rate) uses the same nftables
+`limit rate` format as rate limit rules (`ct count` is not supported here).
+Set `log_rate ""` to disable log rate limiting.
 
 
 ## log_input, log_output, log_forward, log_rpfilter, log_invalid, log_smurfs

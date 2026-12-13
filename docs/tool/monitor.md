@@ -102,16 +102,16 @@ The up/down command receives status information via environment variables:
 
 * `FOOMUURI_CHANGE_TYPE`: type, `target` or `group`
 * `FOOMUURI_CHANGE_NAME`: name of the target or group changing state
-* `FOOMUURI_CHANGE_STATE`: state, `up` or `down`
+* `FOOMUURI_CHANGE_STATE`: state, `up`, `down`, or `down_interval`
 * `FOOMUURI_CHANGE_LOG`: additional logging information
 * `FOOMUURI_CHANGE_HISTORY`: a list of `!` (error) or `.` (ok) characters
   indicating the status of recent checks
 * `FOOMUURI_ALL_TARGET`: list of all configured targets
 * `FOOMUURI_ALL_GROUP`: list of all configured groups
-* `FOOMUURI_TARGET_xxx`: state (`up` or `down`) for target `xxx` (the target
-  name is sanitized to remove non-alphanumeric characters)
-* `FOOMUURI_GROUP_xxx`: state (`up` or `down`) for group `xxx` (the group
-  name is sanitized to remove non-alphanumeric characters)
+* `FOOMUURI_TARGET_xxx`: state (`up` or `down`) for target `xxx` (non-alphanumeric
+  characters in the target name are replaced with `_`)
+* `FOOMUURI_GROUP_xxx`: state (`up` or `down`) for group `xxx` (non-alphanumeric
+  characters in the group name are replaced with `_`)
 
 Only a single command can be specified. If you need to run multiple
 commands, use a shell wrapper script to run them.

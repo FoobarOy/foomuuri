@@ -190,13 +190,17 @@ non-IPsec traffic. These are useful in the `snat` and `dnat`
 
 ### length
 
-Matches the IP packet length in bytes. Length includes the protocol header.
+Matches the IP packet length in bytes (`ip length` / `ip6 length`). For IPv4,
+this is the total packet length including the IPv4 header (20 bytes) and
+protocol header. For IPv6, this is the payload length, which excludes the
+fixed 40-byte IPv6 header but includes the protocol header.
 
 Example:
 
 ```
 public-localhost {
-  # Allows pings up to 91 bytes, since the ICMP header is 8 bytes
+  # Allows ping payloads up to 71 bytes on IPv4 (20-byte IPv4 + 8-byte ICMP
+  # header) and up to 91 bytes on IPv6 (8-byte ICMPv6 header)
   ping length < 100
   ...
 }
@@ -205,13 +209,16 @@ public-localhost {
 
 ### hdrlength
 
-Matches the IP packet header length in bytes.
+Matches the IPv4 packet header length (IHL) in 32-bit words (4-byte units).
+A standard IPv4 header without options has a length of `5` (20 bytes). This
+matcher applies to IPv4 traffic only.
 
 Example:
 
 ```
 input filter -310 {
-  ipv4 tcp hdrlength > 5 drop
+  # Drop IPv4 TCP packets that carry IP options (header > 20 bytes)
+  tcp hdrlength > 5 drop
 }
 ```
 

@@ -49,13 +49,16 @@ example to split `vpn` and `public` (non-VPN) traffic.
 ### conntrack, -conntrack
 
 By default, rules are processed after the conntrack check (flag
-`conntrack`). The flag `-conntrack` can be added to process a rule before
-conntrack. Conntrack accepts established and related traffic, so a normal
-rule only sees new traffic.
+`conntrack`). The flag `-conntrack` places a rule before that check.
+Because the conntrack check accepts `established` and `related` packets,
+normal rules only see `new` (and `untracked`) traffic, whereas `-conntrack`
+rules see every packet regardless of connection state.
 
-This can be used to count all traffic rather than just new connections, or
-to accept traffic without adding it to conntrack. For example, a high-load
-DNS server might accept DNS traffic without conntrack.
+This is useful for counting all traffic rather than just new connections, or
+for matching packets before conntrack verdicts are applied. Note that
+`-conntrack` does **not** prevent packets from being tracked by conntrack;
+to bypass connection tracking altogether (for example on a high-load DNS
+server), use [`notrack`](statement.md#notrack) in a `raw` chain.
 
 Example:
 
