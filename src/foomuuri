@@ -956,6 +956,13 @@ def daemonize() -> None:
         os.dup2(devnull, stream.fileno())
 
 
+def unlink_pid_file(pid_file: pathlib.PosixPath | None) -> None:
+    """Remove daemon PID file if it was created."""
+    if pid_file:
+        with contextlib.suppress(OSError):
+            pid_file.unlink(missing_ok=True)
+
+
 def shell_expansion(content: str, fileline: str) -> str:
     """Expand $(shell command) in configuration file.
 
@@ -4393,78 +4400,84 @@ if HAVE_DBUS:
         except ImportError:
             fail('No python-gobject / python-gi installed')
 
+        pid_file: pathlib.PosixPath | None = None
         INTERNAL.keep_going = 1
-        while INTERNAL.keep_going:
-            # Read minimal config
-            config = minimal_config()
-            zones = parse_config_zones(config)
-            daemonize()
+        try:
+            while INTERNAL.keep_going:
+                # Read minimal config
+                config = minimal_config()
+                zones = parse_config_zones(config)
+                daemonize()
 
-            # Initialize D-Bus
-            dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
-            bus = dbus.SystemBus()
+                # Initialize D-Bus
+                dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+                bus = dbus.SystemBus()
 
-            # Foomuuri D-Bus calls
-            try:
-                foomuuri_name = dbus.service.BusName(
-                    'fi.foobar.Foomuuri1', bus
-                )
-                foomuuri_name.get_name()  # Dummy call to get rid of pylint
-            except dbus.exceptions.DBusException:
-                fail("Can't bind to system D-Bus: fi.foobar.Foomuuri1")
-            foomuuri_object = DbusFoomuuri(bus, '/fi/foobar/Foomuuri1', zones)
-
-            # Firewalld emulation calls, if enabled in foomuuri{} config
-            firewalld_object = None
-            if CONFIG.dbus_firewalld == 'yes':
+                # Foomuuri D-Bus calls
                 try:
-                    firewalld_name = dbus.service.BusName(
-                        'org.fedoraproject.FirewallD1', bus
+                    foomuuri_name = dbus.service.BusName(
+                        'fi.foobar.Foomuuri1', bus
                     )
-                    firewalld_name.get_name()  # Dummy call for pylint
+                    foomuuri_name.get_name()  # Dummy call to get rid of pylint
                 except dbus.exceptions.DBusException:
-                    fail(
-                        "Can't bind to system D-Bus: "
-                        'org.federaproject.FirewallD1'
-                    )
-                firewalld_object = DbusFirewalld(
-                    bus, '/org/fedoraproject/FirewallD1', zones
+                    fail("Can't bind to system D-Bus: fi.foobar.Foomuuri1")
+                foomuuri_object = DbusFoomuuri(
+                    bus, '/fi/foobar/Foomuuri1', zones
                 )
 
-            # Define reload/stop signal handler
-            mainloop = gi.repository.GLib.MainLoop()
+                # Firewalld emulation calls, if enabled in foomuuri{} config
+                firewalld_object = None
+                if CONFIG.dbus_firewalld == 'yes':
+                    try:
+                        firewalld_name = dbus.service.BusName(
+                            'org.fedoraproject.FirewallD1', bus
+                        )
+                        firewalld_name.get_name()  # Dummy call for pylint
+                    except dbus.exceptions.DBusException:
+                        fail(
+                            "Can't bind to system D-Bus: "
+                            'org.federaproject.FirewallD1'
+                        )
+                    firewalld_object = DbusFirewalld(
+                        bus, '/org/fedoraproject/FirewallD1', zones
+                    )
 
-            def signal_handler(
-                sig: int,
-                _dummy_frame: types.FrameType | None,
-                mainloop: typing.Any = mainloop,
-            ) -> None:
+                # Define reload/stop signal handler
+                mainloop = gi.repository.GLib.MainLoop()
 
-                if sig == signal.SIGINT:
-                    INTERNAL.keep_going = 0
-                    notify('STOPPING=1')
-                else:
-                    notify('RELOADING=1')
-                mainloop.quit()
+                def signal_handler(
+                    sig: int,
+                    _dummy_frame: types.FrameType | None,
+                    mainloop: typing.Any = mainloop,
+                ) -> None:
+                    if sig in {signal.SIGINT, signal.SIGTERM}:
+                        INTERNAL.keep_going = 0
+                        notify('STOPPING=1')
+                    else:
+                        notify('RELOADING=1')
+                    mainloop.quit()
 
-            signal.signal(signal.SIGHUP, signal_handler)
-            signal.signal(signal.SIGINT, signal_handler)
-            save_file(CONFIG.run_dir / 'foomuuri-dbus.pid', [str(os.getpid())])
+                for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+                    signal.signal(sig, signal_handler)
+                pid_file = CONFIG.run_dir / 'foomuuri-dbus.pid'
+                save_file(pid_file, [str(os.getpid())])
 
-            # Start processing messages
-            verbose('D-Bus handler ready', 0)
-            notify('READY=1')
-            mainloop.run()
+                # Start processing messages
+                verbose('D-Bus handler ready', 0)
+                notify('READY=1')
+                mainloop.run()
 
-            # Reload signal received. Disconnect from D-Bus.
-            foomuuri_object.remove_from_connection()
-            del foomuuri_object
-            del foomuuri_name
-            if firewalld_object:
-                firewalld_object.remove_from_connection()
-                del firewalld_object
-                del firewalld_name
-            del bus
+                # Reload or stop signal received. Disconnect from D-Bus.
+                foomuuri_object.remove_from_connection()
+                del foomuuri_object
+                del foomuuri_name
+                if firewalld_object:
+                    firewalld_object.remove_from_connection()
+                    del firewalld_object
+                    del firewalld_name
+                del bus
+        finally:
+            unlink_pid_file(pid_file)
 
     def command_set() -> int:
         """Modify runtime config by calling D-Bus methods."""
@@ -6256,20 +6269,30 @@ def monitor_close_target(targets: dict, groups: dict, target: str) -> None:
     monitor_update_target(targets, groups, target, False)
 
 
-def monitor_read_targets(targets: dict, groups: dict) -> None:
+def monitor_read_targets(
+    targets: dict, groups: dict, wakeup_fd: int | None = None
+) -> None:
     """Read incoming lines from all targets."""
     # (Re)Start targets if not running
     monitor_start_targets(targets, groups)
 
     # Wait for incoming lines from any client, up to 10 seconds
-    readfd = [item['proc'].stdout for item in targets.values() if item['proc']]
+    readfd: list[typing.Any] = [
+        item['proc'].stdout for item in targets.values() if item['proc']
+    ]
+    if wakeup_fd is not None:
+        readfd.append(wakeup_fd)
     poll = select.select(readfd, [], [], 10.0)
 
     # Read all incoming lines
-    for readfd in poll[0]:
+    for ready_fd in poll[0]:
+        if ready_fd == wakeup_fd:
+            with contextlib.suppress(BlockingIOError):
+                os.read(ready_fd, 1024)
+            continue
         for target, cfg in targets.items():
-            if cfg['proc'] and cfg['proc'].stdout == readfd:
-                line = readfd.readline()
+            if cfg['proc'] and cfg['proc'].stdout == ready_fd:
+                line = ready_fd.readline()
                 if line:
                     monitor_parse_line(targets, groups, target, line.strip())
                 else:
@@ -6429,52 +6452,74 @@ def monitor_write_statistics(targets: dict, groups: dict) -> None:
 
 def command_monitor() -> int:
     """Monitor targets and run command when their state changes up or down."""
+    pid_file: pathlib.PosixPath | None = None
     INTERNAL.keep_going = 1
-    while INTERNAL.keep_going:
-        # Read minimal config
-        config = minimal_config()
-        targets = parse_config_targets(config)
-        groups = parse_config_groups(config, targets)
+    try:
+        while INTERNAL.keep_going:
+            # Read minimal config
+            config = minimal_config()
+            targets = parse_config_targets(config)
+            groups = parse_config_groups(config, targets)
 
-        # Exit silently with OK if no targets defined in configuration
-        if not targets:
-            notify('READY=1')
-            notify('STOPPING=1')
-            return 0
-        daemonize()
-
-        # Define reload/stop signal handler
-        def signal_handler(
-            sig: int, _dummy_frame: types.FrameType | None
-        ) -> None:
-            if sig == signal.SIGINT:
-                INTERNAL.keep_going = 0
+            # Exit silently with OK if no targets defined in configuration
+            if not targets:
+                notify('READY=1')
                 notify('STOPPING=1')
-            else:
-                INTERNAL.keep_going = 2
-                notify('RELOADING=1')
+                return 0
+            daemonize()
 
-        INTERNAL.keep_going = 1
-        signal.signal(signal.SIGHUP, signal_handler)
-        signal.signal(signal.SIGINT, signal_handler)
-        save_file(CONFIG.run_dir / 'foomuuri-monitor.pid', [str(os.getpid())])
+            # Define reload/stop signal handler
+            def signal_handler(
+                sig: int, _dummy_frame: types.FrameType | None
+            ) -> None:
+                if sig in {signal.SIGINT, signal.SIGTERM}:
+                    INTERNAL.keep_going = 0
+                    notify('STOPPING=1')
+                else:
+                    INTERNAL.keep_going = 2
+                    notify('RELOADING=1')
 
-        # Start monitoring
-        verbose('Target monitor ready', 0)
-        notify('READY=1')
-        stat_interval = min(
-            cfg['statistics_interval'] for cfg in targets.values()
-        )
-        next_stat = time.time() + stat_interval / 5  # Early first write
-        while INTERNAL.keep_going == 1:
-            monitor_read_targets(targets, groups)
+            wakeup_r, wakeup_w = os.pipe()
+            os.set_blocking(wakeup_r, False)
+            os.set_blocking(wakeup_w, False)
+            old_wakeup_fd = signal.set_wakeup_fd(
+                wakeup_w, warn_on_full_buffer=False
+            )
+            try:
+                INTERNAL.keep_going = 1
+                for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+                    signal.signal(sig, signal_handler)
+                pid_file = CONFIG.run_dir / 'foomuuri-monitor.pid'
+                save_file(pid_file, [str(os.getpid())])
 
-            # Periodic statistics file update
-            if stat_interval and time.time() >= next_stat:
-                next_stat += stat_interval
-                monitor_write_statistics(targets, groups)
+                # Start monitoring
+                verbose('Target monitor ready', 0)
+                notify('READY=1')
+                stat_interval = min(
+                    cfg['statistics_interval'] for cfg in targets.values()
+                )
+                next_stat = (
+                    time.time() + stat_interval / 5
+                )  # Early first write
+                while INTERNAL.keep_going == 1:
+                    monitor_read_targets(targets, groups, wakeup_r)
 
-        monitor_terminate_targets(targets)
+                    # Periodic statistics file update
+                    if (
+                        INTERNAL.keep_going == 1
+                        and stat_interval
+                        and time.time() >= next_stat
+                    ):
+                        next_stat += stat_interval
+                        monitor_write_statistics(targets, groups)
+
+                monitor_terminate_targets(targets)
+            finally:
+                signal.set_wakeup_fd(old_wakeup_fd)
+                os.close(wakeup_r)
+                os.close(wakeup_w)
+    finally:
+        unlink_pid_file(pid_file)
 
     return 0
 
