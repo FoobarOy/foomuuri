@@ -250,6 +250,108 @@ table inet foomuuri {
 		drop
 	}
 
+	chain d-a {
+		meta nfproto vmap {
+			ipv4 : goto d-a_4,
+			ipv6 : goto d-a_6
+		}
+	}
+
+	chain d-a_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type broadcast accept
+		fib daddr type multicast drop
+		drop
+	}
+
+	chain d-a_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		drop
+	}
+
+	chain d-b {
+		meta nfproto vmap {
+			ipv4 : goto d-b_4,
+			ipv6 : goto d-b_6
+		}
+	}
+
+	chain d-b_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type broadcast drop
+		fib daddr type { broadcast, multicast } drop
+		drop
+	}
+
+	chain d-b_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		drop
+	}
+
+	chain d-c {
+		meta nfproto vmap {
+			ipv4 : goto d-c_4,
+			ipv6 : goto d-c_6
+		}
+	}
+
+	chain d-c_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type multicast accept
+		fib daddr type broadcast drop
+		drop
+	}
+
+	chain d-c_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast accept
+		drop
+	}
+
 	chain localhost-localhost {
 		meta nfproto vmap {
 			ipv4 : goto localhost-localhost_4,
@@ -383,6 +485,40 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
+	chain localhost-d {
+		meta nfproto vmap {
+			ipv4 : goto localhost-d_4,
+			ipv6 : goto localhost-d_6
+		}
+	}
+
+	chain localhost-d_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		ip protocol igmp ip daddr 224.0.0.22 accept
+		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "localhost-d REJECT " level info flags skuid
+		reject with icmpx admin-prohibited
+	}
+
+	chain localhost-d_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-d REJECT " level info flags skuid
+		reject with icmpx admin-prohibited
+	}
+
 	chain a-localhost {
 		meta nfproto vmap {
 			ipv4 : goto a-localhost_4,
@@ -454,6 +590,41 @@ table inet foomuuri {
 		drop
 	}
 
+	chain a-d {
+		meta nfproto vmap {
+			ipv4 : goto a-d_4,
+			ipv6 : goto a-d_6
+		}
+	}
+
+	chain a-d_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "a-d DROP " level info flags skuid
+		drop
+	}
+
+	chain a-d_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "a-d DROP " level info flags skuid
+		drop
+	}
+
 	chain b-localhost {
 		meta nfproto vmap {
 			ipv4 : goto b-localhost_4,
@@ -522,6 +693,41 @@ table inet foomuuri {
 		}
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "b-b DROP " level info flags skuid
+		drop
+	}
+
+	chain b-d {
+		meta nfproto vmap {
+			ipv4 : goto b-d_4,
+			ipv6 : goto b-d_6
+		}
+	}
+
+	chain b-d_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "b-d DROP " level info flags skuid
+		drop
+	}
+
+	chain b-d_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "b-d DROP " level info flags skuid
 		drop
 	}
 
@@ -663,6 +869,112 @@ table inet foomuuri {
 		}
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "c-c DROP " level info flags skuid
+		drop
+	}
+
+	chain c-d {
+		meta nfproto vmap {
+			ipv4 : goto c-d_4,
+			ipv6 : goto c-d_6
+		}
+	}
+
+	chain c-d_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "c-d DROP " level info flags skuid
+		drop
+	}
+
+	chain c-d_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "c-d DROP " level info flags skuid
+		drop
+	}
+
+	chain d-localhost {
+		meta nfproto vmap {
+			ipv4 : goto d-localhost_4,
+			ipv6 : goto d-localhost_6
+		}
+	}
+
+	chain d-localhost_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		ip protocol igmp ip daddr 224.0.0.1 accept
+		fib daddr type { broadcast, multicast } drop
+		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "d-localhost DROP " level info flags skuid
+		drop
+	}
+
+	chain d-localhost_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "d-localhost DROP " level info flags skuid
+		drop
+	}
+
+	chain d-d {
+		meta nfproto vmap {
+			ipv4 : goto d-d_4,
+			ipv6 : goto d-d_6
+		}
+	}
+
+	chain d-d_4 {
+		jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "d-d DROP " level info flags skuid
+		drop
+	}
+
+	chain d-d_6 {
+		jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "d-d DROP " level info flags skuid
 		drop
 	}
 
