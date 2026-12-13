@@ -798,8 +798,10 @@ def run_program_rc(
     stdin: str | None = None,
     print_output: bool = True,
     quiet: bool = False,
+    timeout: int | None = 60,
 ) -> int:
     """Run external program and return its errorcode. Print its output."""
+    # pylint: disable=too-many-arguments
     if not args:
         return 0
     verbose(join_args(args))
@@ -812,7 +814,7 @@ def run_program_rc(
             encoding='utf-8',
             env=env,
             input=stdin,
-            timeout=60,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         fail(f'Failed to run command "{join_args(args)}": {error}', False)
@@ -5898,7 +5900,7 @@ def command_reload() -> int:
 
     # Run commands
     for sub, fatal in ((['start'], True), (['iplist', 'refresh'], False)):
-        ret = run_program_rc(args + sub)
+        ret = run_program_rc(args + sub, timeout=None)
         if ret and fatal:
             return ret
     return 0
