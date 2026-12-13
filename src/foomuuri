@@ -3742,8 +3742,7 @@ def apply_final() -> int:
 
     # Success. Rename "next" to "good", signal dbus to reload and run hook
     if INTERNAL.command == 'start':
-        good_file.unlink(missing_ok=True)
-        next_file.rename(good_file)
+        next_file.replace(good_file)
     signal_childs()
     run_program_rc(INTERNAL.get(f'post_{INTERNAL.command}'))
     verbose(f'{INTERNAL.command} success', 0)
