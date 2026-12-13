@@ -1794,7 +1794,7 @@ def verify_rule_sanity(rule: Rule, fileline: str) -> None:
         'dnat',
         'dying',
     }:
-        fail(f'{fileline}"Invalid "ct_status" value: {rule.ct_status}')
+        fail(f'{fileline}Invalid "ct_status" value: {rule.ct_status}')
 
 
 def parse_rule_line(fileline_line: tuple[str, list[str]]) -> Rule:
@@ -4455,7 +4455,7 @@ if HAVE_DBUS:
                     except dbus.exceptions.DBusException:
                         fail(
                             "Can't bind to system D-Bus: "
-                            'org.federaproject.FirewallD1'
+                            'org.fedoraproject.FirewallD1'
                         )
                     firewalld_object = DbusFirewalld(
                         bus, '/org/fedoraproject/FirewallD1', zones
