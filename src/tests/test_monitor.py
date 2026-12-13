@@ -2,6 +2,7 @@
 # pylint: disable=import-error
 
 import subprocess
+import time
 import unittest
 import unittest.mock
 
@@ -92,7 +93,7 @@ class TestMonitorStateCommand(unittest.TestCase):
         """Run monitor_state_command() and return logged status message."""
         cfg = {
             'state': state,
-            'state_time': 100.0,
+            'state_time': 0.0,
             'history_size': len(history),
             'history': history,
             'command_up': [],
@@ -252,3 +253,96 @@ class TestParseConfigMonitor(unittest.TestCase):
                     mock_fail.assert_called_once_with(
                         f'f:2: Invalid value: down_interval {bad}'
                     )
+
+
+class TestMonitorMonotonicTimers(unittest.TestCase):
+    """Test monitor timers use time.monotonic()."""
+
+    def test_state_command_and_down_interval_use_monotonic(self):
+        """state_time and last_down_interval use monotonic timestamps."""
+        before = time.monotonic()
+        cfg = {
+            'state': False,
+            'state_time': before - 10.0,
+            'history_size': 2,
+            'history': [False, False],
+            'command_up': [],
+            'command_down': [],
+            'command_down_interval': [],
+            'down_interval': 60,
+        }
+        with (
+            unittest.mock.patch('foomuuri.verbose') as mock_verbose,
+            unittest.mock.patch('foomuuri.monitor_run_command') as mock_run,
+        ):
+            foomuuri.monitor_state_command({}, {}, cfg, 'target', 'isp1')
+            after = time.monotonic()
+
+            self.assertGreaterEqual(cfg['state_time'], before)
+            self.assertLessEqual(cfg['state_time'], after)
+            self.assertEqual(cfg['last_down_interval'], cfg['state_time'])
+            self.assertIn(
+                'previous change was 00:00:10 ago',
+                mock_verbose.call_args_list[0].args[0],
+            )
+            self.assertEqual(mock_run.call_count, 1)
+
+            # Still within down_interval: should not trigger
+            foomuuri.monitor_down_interval({}, {}, cfg, 'target', 'isp1')
+            self.assertEqual(mock_run.call_count, 1)
+
+            # Past down_interval: should trigger and update last_down_interval
+            cfg['last_down_interval'] = before - 61.0
+            before_interval = time.monotonic()
+            foomuuri.monitor_down_interval({}, {}, cfg, 'target', 'isp1')
+            after_interval = time.monotonic()
+            self.assertEqual(mock_run.call_count, 2)
+            self.assertGreaterEqual(cfg['last_down_interval'], before_interval)
+            self.assertLessEqual(cfg['last_down_interval'], after_interval)
+
+    def test_close_target_and_start_targets_use_monotonic(self):
+        """proc_restart deadline uses monotonic time."""
+        proc = unittest.mock.MagicMock()
+        targets: dict = {
+            'isp1': {
+                'command': ['fping', '8.8.4.4'],
+                'proc': proc,
+                'history_size': 2,
+                'proc_restart': 0.0,
+                'time': [],
+            }
+        }
+        before = time.monotonic()
+        with (
+            unittest.mock.patch('foomuuri.verbose'),
+            unittest.mock.patch('foomuuri.monitor_update_target'),
+        ):
+            foomuuri.monitor_close_target(targets, {}, 'isp1')
+        after = time.monotonic()
+
+        self.assertGreaterEqual(targets['isp1']['proc_restart'], before + 30)
+        self.assertLessEqual(targets['isp1']['proc_restart'], after + 30)
+
+        with (
+            unittest.mock.patch('foomuuri.verbose'),
+            unittest.mock.patch('foomuuri.monitor_update_target'),
+            unittest.mock.patch(
+                'foomuuri.subprocess.Popen', side_effect=OSError('boom')
+            ) as mock_popen,
+        ):
+            # Waiting for restart deadline -> Popen must not be called
+            foomuuri.monitor_start_targets(targets, {})
+            mock_popen.assert_not_called()
+
+            # Deadline elapsed -> Popen is called and sets monotonic backoff
+            targets['isp1']['proc_restart'] = 0
+            before_err = time.monotonic()
+            foomuuri.monitor_start_targets(targets, {})
+            after_err = time.monotonic()
+            mock_popen.assert_called_once()
+            self.assertGreaterEqual(
+                targets['isp1']['proc_restart'], before_err + 30
+            )
+            self.assertLessEqual(
+                targets['isp1']['proc_restart'], after_err + 30
+            )

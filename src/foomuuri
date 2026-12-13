@@ -5982,10 +5982,10 @@ def monitor_state_command(
 
     # Log state change
     updown = 'up' if cfg['state'] else 'down'
-    now = time.time()
+    now = time.monotonic()
     prev = cfg.get('state_time')
     history = None
-    if prev:
+    if prev is not None:
         seconds = int(now - prev + 0.5)
         extra = f'previous change was {seconds_to_human(seconds)} ago'
         if grouptarget == 'target':
@@ -6058,7 +6058,7 @@ def monitor_down_interval(
     targets: dict, groups: dict, cfg: dict, grouptarget: str, name: str
 ) -> None:
     """Group/target is still down, run command in regular intervals."""
-    now = time.time()
+    now = time.monotonic()
     if now < cfg['last_down_interval'] + cfg['down_interval']:
         return
     cfg['last_down_interval'] = now
@@ -6235,7 +6235,7 @@ def monitor_start_targets(targets: dict, groups: dict) -> None:
     started_something = False
     for target, cfg in targets.items():
         # Check if target is already running, or still waiting for restart
-        if cfg.get('proc') or cfg['proc_restart'] > time.time():
+        if cfg.get('proc') or cfg['proc_restart'] > time.monotonic():
             continue
 
         # Assume it is up on first startup
@@ -6258,7 +6258,7 @@ def monitor_start_targets(targets: dict, groups: dict) -> None:
         except OSError as error:
             verbose(f'target {target} monitoring command failed: {error}', 0)
             cfg['proc'] = None
-            cfg['proc_restart'] = time.time() + 30
+            cfg['proc_restart'] = time.monotonic() + 30
 
             # Mark it as down immediately
             cfg['history'] = [False] * cfg['history_size']
@@ -6293,7 +6293,7 @@ def monitor_close_target(targets: dict, groups: dict, target: str) -> None:
     cfg['proc'].terminate()
     monitor_reap_proc(cfg['proc'])
     cfg['proc'] = None
-    cfg['proc_restart'] = time.time() + 30
+    cfg['proc_restart'] = time.monotonic() + 30
     cfg['time'] = []
 
     # Mark it as down immediately
@@ -6367,8 +6367,8 @@ def parse_config_targets(config: dict) -> dict:
             'down_interval': 600,  # How often to run command_down_interval
             # Internal items, don't set in config:
             # 'state': True,         # Up or down
-            # 'state_time': time(),  # Timestamp for last state change
-            # 'last_down_interval': time(),  # Still down timestamp
+            # 'state_time': monotonic(),  # Timestamp for last state change
+            # 'last_down_interval': monotonic(),  # Still down timestamp
             # 'history': [True] * history_size,
             # 'proc': Popen()
             # 'proc_restart': 0,     # Start immediately
@@ -6543,18 +6543,19 @@ def command_monitor() -> int:
                     cfg['statistics_interval'] for cfg in targets.values()
                 )
                 next_stat = (
-                    time.time() + stat_interval / 5
+                    time.monotonic() + stat_interval / 5
                 )  # Early first write
                 while INTERNAL.keep_going == 1:
                     monitor_read_targets(targets, groups, wakeup_r)
 
                     # Periodic statistics file update
+                    now = time.monotonic()
                     if (
                         INTERNAL.keep_going == 1
                         and stat_interval
-                        and time.time() >= next_stat
+                        and now >= next_stat
                     ):
-                        next_stat += stat_interval
+                        next_stat = now + stat_interval
                         monitor_write_statistics(targets, groups)
 
                 monitor_terminate_targets(targets)
