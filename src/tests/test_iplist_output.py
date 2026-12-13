@@ -124,3 +124,73 @@ class TestIPListOutputValues(unittest.TestCase):
         warning.assert_not_called()
         fail.assert_not_called()
         verbose.assert_called_once_with('Updating iplist "@foo", 1 entries')
+
+
+class TestIPListOutputAndApply(unittest.TestCase):
+    """Test iplist_output_and_apply()."""
+
+    def test_writes_cache_on_nft_success(self):
+        """Cache is written after nft succeeds."""
+        iplists = foomuuri.IPLists()
+        cache = unittest.mock.MagicMock()
+        out = ['add element inet foomuuri foo_4 { 10.0.0.1 }']
+        with (
+            unittest.mock.patch('foomuuri.OUT', out),
+            unittest.mock.patch(
+                'foomuuri.iplist_output_values', return_value=0
+            ),
+            unittest.mock.patch(
+                'foomuuri.run_program_rc', return_value=0
+            ) as mock_run,
+            unittest.mock.patch('foomuuri.fail') as mock_fail,
+        ):
+            ret = foomuuri.iplist_output_and_apply(
+                iplists, cache, {'@foo'}, {'@foo'}
+            )
+        self.assertEqual(ret, 0)
+        mock_run.assert_called_once()
+        mock_fail.assert_not_called()
+        cache.write.assert_called_once_with(iplists)
+
+    def test_skips_cache_write_on_nft_failure(self):
+        """Cache is not written when nftables update fails."""
+        iplists = foomuuri.IPLists()
+        cache = unittest.mock.MagicMock()
+        out = ['add element inet foomuuri foo_4 { 10.0.0.1 }']
+        with (
+            unittest.mock.patch('foomuuri.OUT', out),
+            unittest.mock.patch(
+                'foomuuri.iplist_output_values', return_value=0
+            ),
+            unittest.mock.patch(
+                'foomuuri.run_program_rc', return_value=1
+            ) as mock_run,
+            unittest.mock.patch('foomuuri.fail') as mock_fail,
+        ):
+            ret = foomuuri.iplist_output_and_apply(
+                iplists, cache, {'@foo'}, {'@foo'}
+            )
+        self.assertEqual(ret, 1)
+        mock_run.assert_called_once()
+        mock_fail.assert_called_once_with(
+            'Failed to update iplists, nftables error code 1', False
+        )
+        cache.write.assert_not_called()
+
+    def test_skips_nft_and_cache_when_out_empty(self):
+        """No nft call or cache write when there are no updates."""
+        iplists = foomuuri.IPLists()
+        cache = unittest.mock.MagicMock()
+        with (
+            unittest.mock.patch('foomuuri.OUT', []),
+            unittest.mock.patch(
+                'foomuuri.iplist_output_values', return_value=2
+            ),
+            unittest.mock.patch('foomuuri.run_program_rc') as mock_run,
+        ):
+            ret = foomuuri.iplist_output_and_apply(
+                iplists, cache, {'@foo'}, {'@foo'}
+            )
+        self.assertEqual(ret, 2)
+        mock_run.assert_not_called()
+        cache.write.assert_not_called()

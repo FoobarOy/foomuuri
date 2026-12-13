@@ -5645,9 +5645,6 @@ def iplist_output_and_apply(
     if not OUT:  # Nothing to do
         return output_error
 
-    # There was some updates. Save cache to disk.
-    source_cache.write(iplists)
-
     # Apply nft commands
     lines = '\n'.join(save_final(None))
     nft_error = run_program_rc(CONFIG.nft_bin + ['--file', '-'], stdin=lines)
@@ -5656,6 +5653,9 @@ def iplist_output_and_apply(
             f'Failed to update iplists, nftables error code {nft_error}',
             False,
         )
+    else:
+        # There were some updates. Save cache to disk.
+        source_cache.write(iplists)
     return output_error | nft_error
 
 
