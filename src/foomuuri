@@ -4740,7 +4740,7 @@ def command_iplist_status() -> int:
         iplist_name = iplist_name.removeprefix('@')
         if iplist_name.endswith(('_4', '_6')):
             data4 = nft_json(f'list set inet foomuuri {iplist_name}')
-            data6 = {}
+            data6 = None
         else:
             data4 = nft_json(f'list set inet foomuuri {iplist_name}_4')
             data6 = nft_json(f'list set inet foomuuri {iplist_name}_6')
@@ -4804,7 +4804,7 @@ def command_iplist_list() -> int:
         iplist_name = iplist_name.removeprefix('@')
         if iplist_name.endswith(('_4', '_6')):
             data4 = nft_json(f'list set inet foomuuri {iplist_name}')
-            data6 = {}
+            data6 = None
         else:
             data4 = nft_json(f'list set inet foomuuri {iplist_name}_4')
             data6 = nft_json(f'list set inet foomuuri {iplist_name}_6')
