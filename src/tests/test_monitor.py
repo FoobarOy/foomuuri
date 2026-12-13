@@ -1,4 +1,4 @@
-"""Unit tests for monitor subprocess management."""
+"""Unit tests for monitor functionality."""
 # pylint: disable=import-error
 
 import subprocess
@@ -123,3 +123,132 @@ class TestMonitorStateCommand(unittest.TestCase):
         """Empty history reports 0 without raising UnboundLocalError."""
         msg = self._run_state_change([], True)
         self.assertIn('consecutive_up 0, history_up 0', msg)
+
+
+class TestParseConfigMonitor(unittest.TestCase):
+    """Test parse_config_targets() and parse_config_groups() validation."""
+
+    def test_target_valid_and_statistics_interval_zero(self):
+        """Valid positive values and statistics_interval 0 are accepted."""
+        config = {
+            'target isp1': [
+                ('f:1: ', ['command', 'fping', '8.8.4.4']),
+                ('f:2: ', ['history_size', '10']),
+                ('f:3: ', ['history_up', '8']),
+                ('f:4: ', ['history_down', '3']),
+                ('f:5: ', ['consecutive_up', '2']),
+                ('f:6: ', ['consecutive_down', '1']),
+                ('f:7: ', ['statistics_size', '1']),
+                ('f:8: ', ['statistics_interval', '0']),
+                ('f:9: ', ['down_interval', '1']),
+            ]
+        }
+        targets = foomuuri.parse_config_targets(config)
+        self.assertEqual(targets['isp1']['statistics_interval'], 0)
+        self.assertEqual(targets['isp1']['statistics_size'], 1)
+        self.assertEqual(targets['isp1']['down_interval'], 1)
+        self.assertEqual(targets['isp1']['proc_restart'], 0)
+        self.assertEqual(targets['isp1']['time'], [])
+
+    def test_target_positive_int_options_reject_non_positive(self):
+        """Positive integer target options reject 0, negative, and non-int."""
+        positive_keys = (
+            'consecutive_up',
+            'consecutive_down',
+            'history_up',
+            'history_down',
+            'history_size',
+            'statistics_size',
+            'down_interval',
+        )
+        for key in positive_keys:
+            for bad in ('0', '-1', 'abc'):
+                with self.subTest(key=key, value=bad):
+                    config = {
+                        'target isp1': [
+                            ('f:1: ', ['command', 'fping', '8.8.4.4']),
+                            ('f:2: ', [key, bad]),
+                        ]
+                    }
+                    with unittest.mock.patch(
+                        'foomuuri.fail', side_effect=SystemExit
+                    ) as mock_fail:
+                        self.assertRaises(
+                            SystemExit, foomuuri.parse_config_targets, config
+                        )
+                        mock_fail.assert_called_once_with(
+                            f'f:2: Invalid value: {key} {bad}'
+                        )
+
+    def test_target_statistics_interval_rejects_negative_and_non_int(self):
+        """statistics_interval rejects negative and non-int values."""
+        for bad in ('-1', 'abc'):
+            with self.subTest(value=bad):
+                config = {
+                    'target isp1': [
+                        ('f:1: ', ['command', 'fping', '8.8.4.4']),
+                        ('f:2: ', ['statistics_interval', bad]),
+                    ]
+                }
+                with unittest.mock.patch(
+                    'foomuuri.fail', side_effect=SystemExit
+                ) as mock_fail:
+                    self.assertRaises(
+                        SystemExit, foomuuri.parse_config_targets, config
+                    )
+                    mock_fail.assert_called_once_with(
+                        f'f:2: Invalid value: statistics_interval {bad}'
+                    )
+
+    def test_target_rejects_internal_keys(self):
+        """Internal runtime keys are rejected as unknown config keywords."""
+        for key in ('proc_restart', 'time'):
+            with self.subTest(key=key):
+                config = {
+                    'target isp1': [
+                        ('f:1: ', ['command', 'fping', '8.8.4.4']),
+                        ('f:2: ', [key, '1']),
+                    ]
+                }
+                with unittest.mock.patch(
+                    'foomuuri.fail', side_effect=SystemExit
+                ) as mock_fail:
+                    self.assertRaises(
+                        SystemExit, foomuuri.parse_config_targets, config
+                    )
+                    mock_fail.assert_called_once_with(
+                        f'f:2: Unknown keyword: {key} 1'
+                    )
+
+    def test_group_down_interval_validation(self):
+        """group{} down_interval accepts positive and rejects <= 0."""
+        targets = {'isp1': {}}
+        config = {
+            'group isp': [
+                ('f:1: ', ['target', 'isp1']),
+                ('f:2: ', ['down_interval', '30']),
+            ]
+        }
+        groups = foomuuri.parse_config_groups(config, targets)
+        self.assertEqual(groups['isp']['down_interval'], 30)
+
+        for bad in ('0', '-5', 'abc'):
+            with self.subTest(value=bad):
+                config = {
+                    'group isp': [
+                        ('f:1: ', ['target', 'isp1']),
+                        ('f:2: ', ['down_interval', bad]),
+                    ]
+                }
+                with unittest.mock.patch(
+                    'foomuuri.fail', side_effect=SystemExit
+                ) as mock_fail:
+                    self.assertRaises(
+                        SystemExit,
+                        foomuuri.parse_config_groups,
+                        config,
+                        targets,
+                    )
+                    mock_fail.assert_called_once_with(
+                        f'f:2: Invalid value: down_interval {bad}'
+                    )

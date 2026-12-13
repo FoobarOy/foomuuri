@@ -6371,8 +6371,8 @@ def parse_config_targets(config: dict) -> dict:
             # 'last_down_interval': time(),  # Still down timestamp
             # 'history': [True] * history_size,
             # 'proc': Popen()
-            'proc_restart': 0,  # Start immediately
-            'time': [],  # Statistics
+            # 'proc_restart': 0,     # Start immediately
+            # 'time': [],            # Statistics
         }
         fileline = ''
         for fileline, line in config.pop(f'target {name}'):
@@ -6382,9 +6382,13 @@ def parse_config_targets(config: dict) -> dict:
                 cfg[line[0]] = line[1:]
             else:
                 try:
-                    cfg[line[0]] = int(' '.join(line[1:]))
+                    value = int(' '.join(line[1:]))
                 except ValueError:
+                    value = -1
+                min_value = 0 if line[0] == 'statistics_interval' else 1
+                if value < min_value:
                     fail(f'{fileline}Invalid value: {" ".join(line)}')
+                cfg[line[0]] = value
 
         # Verify section
         if not cfg['command']:
@@ -6415,6 +6419,10 @@ def parse_config_targets(config: dict) -> dict:
                 f'history_down {cfg["history_down"]}'
             )
 
+        # Internal items
+        cfg['proc_restart'] = 0  # Start immediately
+        cfg['time'] = []  # Statistics
+
     return targets
 
 
@@ -6439,9 +6447,12 @@ def parse_config_groups(config: dict, targets: dict) -> dict:
                 cfg[line[0]] = line[1:]
             else:
                 try:
-                    cfg[line[0]] = int(' '.join(line[1:]))
+                    value = int(' '.join(line[1:]))
                 except ValueError:
+                    value = -1
+                if value < 1:
                     fail(f'{fileline}Invalid value: {" ".join(line)}')
+                cfg[line[0]] = value
 
         # Verify section
         target = cfg.get('target')
