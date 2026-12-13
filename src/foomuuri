@@ -4912,12 +4912,24 @@ def lxml_parser(
     """Parse html/xml text with lxml."""
     # pylint: disable=c-extension-no-member
     try:
-        root = lxml.etree.fromstring(text, parser)
+        root = lxml.etree.fromstring(text.encode('utf-8'), parser)
+        if root is None:
+            return None
         nodes = root.xpath(path)
-    except lxml.etree.LxmlError as error:
+        if isinstance(nodes, str):
+            return nodes
+        if isinstance(nodes, list) and all(
+            isinstance(item, str) for item in nodes
+        ):
+            return '\n'.join(nodes)
+    except (lxml.etree.LxmlError, ValueError) as error:
         warning(f'Failed to parse iplist xml/html "{source}": {error}')
         return None
-    return '\n'.join(nodes)
+    warning(
+        f'Failed to parse iplist xml/html "{source}": '
+        f'XPath "{path}" did not return strings'
+    )
+    return None
 
 
 def iplist_apply_filters(source: str, content: str) -> str:
@@ -4938,14 +4950,24 @@ def iplist_apply_filters(source: str, content: str) -> str:
         elif spec.startswith('html:'):
             if HAVE_LXML:
                 text = lxml_parser(
-                    source, lxml.etree.HTMLParser(), spec[5:], text
+                    source,
+                    lxml.etree.HTMLParser(encoding='utf-8'),
+                    spec[5:],
+                    text,
                 )
             else:
                 warning('No python-lxml installed')
         elif spec.startswith('xml:'):
             if HAVE_LXML:
                 text = lxml_parser(
-                    source, lxml.etree.XMLParser(), spec[4:], text
+                    source,
+                    lxml.etree.XMLParser(
+                        encoding='utf-8',
+                        resolve_entities=False,
+                        no_network=True,
+                    ),
+                    spec[4:],
+                    text,
                 )
             else:
                 warning('No python-lxml installed')
