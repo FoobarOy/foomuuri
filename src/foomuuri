@@ -3036,7 +3036,7 @@ def output_zone(
             elif not has_multicast_accept and has_broadcast_accept:
                 out('fib daddr type multicast drop')
             # else has both, don't output anything
-        elif not has_broadcast_accept:  # IPv6 doesn't have broadcast
+        elif not has_multicast_accept:  # IPv6 doesn't have broadcast
             out('fib daddr type multicast drop')
 
     # Unicast.

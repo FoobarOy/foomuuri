@@ -176,7 +176,6 @@ table inet foomuuri {
 			untracked : jump smurfs_6
 		}
 		fib daddr type multicast accept
-		fib daddr type multicast drop
 		accept
 	}
 
@@ -213,7 +212,6 @@ table inet foomuuri {
 		}
 		fib daddr type multicast drop
 		fib daddr type multicast accept
-		fib daddr type multicast drop
 		accept
 	}
 
