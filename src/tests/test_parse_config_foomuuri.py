@@ -132,3 +132,18 @@ class TestParseConfigFoomuuri(unittest.TestCase):
         with self.mock_config_foomuuri('log_rate', '1/second burst 3'):
             _ = minimal_config()
             self.assertTrue(CONFIG.log_rate.endswith(' packets'))
+
+    def test_reload_resets_config(self, CONFIG, *_):
+        """Test reloading resets removed options and append values."""
+        with self.mock_config_foomuuri('log_level', '+ append'):
+            _ = minimal_config()
+            self.assertEqual(CONFIG.log_level, 'level info flags skuid append')
+
+        with self.mock_config_foomuuri('log_level', '+ append'):
+            _ = minimal_config()
+            self.assertEqual(CONFIG.log_level, 'level info flags skuid append')
+
+        with self.mock_config_foomuuri('priority_offset', '10'):
+            _ = minimal_config()
+            self.assertEqual(CONFIG.log_level, 'level info flags skuid')
+            self.assertEqual(CONFIG.priority_offset, 10)

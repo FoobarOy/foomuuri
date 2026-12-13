@@ -254,6 +254,15 @@ class TypedConfig:
 
         setattr(self, name, new_value)
 
+    def reset(self) -> None:
+        """Reset all fields to their default values."""
+        default = type(self)()
+        for name in self:
+            if hasattr(default, name):
+                setattr(self, name, getattr(default, name))
+            elif hasattr(self, name):
+                delattr(self, name)
+
     def _get_field(self, name: str) -> dataclasses.Field:
         """Get dataclass field for attribute name."""
         # pylint: disable=no-member
@@ -1408,6 +1417,7 @@ def remove_quotes(config: dict) -> None:
 def parse_config_foomuuri(config: dict) -> None:
     """Parse foomuuri{} from config to CONFIG{}."""
     # pylint: disable=too-many-branches
+    CONFIG.reset()
     for fileline, line in config.pop('foomuuri', []):
         name = line[0]
         value = ' '.join(line[1:])

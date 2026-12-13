@@ -415,8 +415,9 @@ class TestIplistParseConfig(unittest.TestCase):
             @bar https://foo.bar/
         """,
         ):
+            config = minimal_config()
             CONFIG.verbose = 2
-            _ = parse_config_iplist(minimal_config())
+            _ = parse_config_iplist(config)
             verbose.assert_has_calls(
                 [
                     unittest.mock.call('@foo       https://foob.ar/'),

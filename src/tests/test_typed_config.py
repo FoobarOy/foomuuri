@@ -262,3 +262,17 @@ class TestTypedConfig(unittest.TestCase):
         """Test get() attribute lookup."""
         self.assertEqual(self.config.get('initialized_str'), 'init_value1')
         self.assertEqual(self.config.get('unknown_attribute'), None)
+
+    def test_reset(self):
+        """Test reset() restores defaults and unsets init=False fields."""
+        self.config.initialized_str = 'changed'
+        self.config.type_conversion_list.append('item')
+        self.config.uninitialized_str = 'set_value'
+
+        self.config.reset()
+
+        self.assertEqual(self.config.initialized_str, 'init_value1')
+        self.assertEqual(self.config.type_conversion_list, [])
+        self.assertRaises(
+            AttributeError, lambda: self.config.uninitialized_str
+        )
