@@ -6269,6 +6269,18 @@ def monitor_start_targets(targets: dict, groups: dict) -> None:
         time.sleep(0.5)
 
 
+def monitor_reap_proc(proc: subprocess.Popen[str]) -> None:
+    """Wait for terminated process, kill on timeout, and close stdout."""
+    try:
+        proc.wait(timeout=0.1)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=1.0)
+    if proc.stdout:
+        proc.stdout.close()
+
+
 def monitor_close_target(targets: dict, groups: dict, target: str) -> None:
     """Target monitoring command died. Mark it as down."""
     # Terminate proc and schedule restart
@@ -6277,7 +6289,7 @@ def monitor_close_target(targets: dict, groups: dict, target: str) -> None:
     )
     cfg = targets[target]
     cfg['proc'].terminate()
-    cfg['proc'].wait(timeout=0.1)
+    monitor_reap_proc(cfg['proc'])
     cfg['proc'] = None
     cfg['proc_restart'] = time.time() + 30
     cfg['time'] = []
@@ -6328,7 +6340,8 @@ def monitor_terminate_targets(targets: dict) -> None:
             cfg['proc'].terminate()
     for cfg in targets.values():
         if cfg['proc']:
-            cfg['proc'].wait(timeout=0.1)
+            monitor_reap_proc(cfg['proc'])
+            cfg['proc'] = None
 
 
 def parse_config_targets(config: dict) -> dict:
