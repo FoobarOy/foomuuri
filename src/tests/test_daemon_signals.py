@@ -210,3 +210,31 @@ class TestDbusSignals(unittest.TestCase):
             fake_obj.remove_from_connection.assert_called_once()
             mock_notify.assert_any_call('READY=1')
             mock_notify.assert_any_call('STOPPING=1')
+
+
+class TestDaemonize(unittest.TestCase):
+    """Test daemonize() single-fork behavior and resource cleanup."""
+
+    def test_daemonize_forks_only_once_across_reloads(self):
+        """Re-applying CONFIG.fork on reload does not fork again."""
+        with (
+            unittest.mock.patch('foomuuri.CONFIG', foomuuri.Config(fork=1)),
+            unittest.mock.patch('foomuuri.INTERNAL', foomuuri.Internal()),
+            unittest.mock.patch('os.fork', return_value=0) as mock_fork,
+            unittest.mock.patch('os.umask'),
+            unittest.mock.patch('os.setsid'),
+            unittest.mock.patch('os.open', return_value=99) as mock_open,
+            unittest.mock.patch('os.dup2') as mock_dup2,
+            unittest.mock.patch('os.close') as mock_close,
+        ):
+            foomuuri.daemonize()
+            self.assertTrue(foomuuri.INTERNAL.daemonized)
+            self.assertEqual(mock_fork.call_count, 2)
+            mock_open.assert_called_once_with(os.devnull, os.O_RDWR)
+            self.assertEqual(mock_dup2.call_count, 3)
+            mock_close.assert_called_once_with(99)
+
+            # Simulate SIGHUP reload re-applying --fork / fork 1
+            foomuuri.CONFIG.fork = 1
+            foomuuri.daemonize()
+            self.assertEqual(mock_fork.call_count, 2)

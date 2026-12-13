@@ -357,6 +357,7 @@ class Internal(TypedConfig):
         default_factory=list
     )  # Parameters for command
     force: int = 0  # --force
+    daemonized: bool = False  # Already forked to background?
     config_override: dict[str, str | int] = dataclasses.field(
         default_factory=dict
     )
@@ -924,10 +925,14 @@ def nft_json(cmd: str) -> dict | None:
 
 def daemonize() -> None:
     """Fork as a background daemon. Silently ignore errors."""
-    # Enabled in config?
-    if not CONFIG.fork:
+    # Enabled in config, and not already daemonized?
+    if not CONFIG.fork or INTERNAL.daemonized:
         return
-    CONFIG.fork = 0  # Fork only once!
+    INTERNAL.daemonized = True  # Fork only once!
+
+    # Flush stdio before fork to avoid duplicate buffered output
+    sys.stdout.flush()
+    sys.stderr.flush()
 
     # Fork #1
     try:
@@ -951,9 +956,12 @@ def daemonize() -> None:
         return
 
     # Redirect stdin/out/err
-    for stream in (sys.stdin, sys.stdout, sys.stderr):
-        devnull = os.open(os.devnull, os.O_RDWR)
-        os.dup2(devnull, stream.fileno())
+    devnull = os.open(os.devnull, os.O_RDWR)
+    try:
+        for stream in (sys.stdin, sys.stdout, sys.stderr):
+            os.dup2(devnull, stream.fileno())
+    finally:
+        os.close(devnull)
 
 
 def unlink_pid_file(pid_file: pathlib.PosixPath | None) -> None:
