@@ -2154,17 +2154,28 @@ def output_rate_names(rules: ZonePairRules) -> None:
                     out('}')
 
 
-def suffix_mask(value: str, compare: str) -> str:
-    """Convert suffix mask "IP/-mask" to nft."""
+def suffix_mask(values: list[str], compare: str, fileline: str = '') -> str:
+    """Convert suffix mask "IP/-mask" list to nft."""
     if not compare:
         compare = '== '
-    addr, mask = value.split('/-')
-    mask = f'{pow(2, int(mask)) - 1:x}'  # As long hex
-    splitted = ''  # Convert to ":1234" parts
-    while mask:
-        splitted = f':{mask[-4:]}{splitted}'
-        mask = mask[:-4]
-    return f'& :{splitted} {compare}{addr}'
+    addrs = []
+    masks = set()
+    for value in values:
+        if '/-' not in value:
+            fail(
+                f"{fileline}Can't mix suffix mask and non-suffix mask "
+                f'addresses: {" ".join(values)}'
+            )
+        addr, mask = value.split('/-')
+        addrs.append(addr)
+        masks.add(int(mask))
+    if len(masks) > 1:
+        fail(f"{fileline}Can't mix different suffix masks: {' '.join(values)}")
+    mask_addr = ipaddress.IPv6Address((1 << masks.pop()) - 1)
+    unique_addrs = sorted(set(addrs))
+    if len(unique_addrs) == 1:
+        return f'& {mask_addr} {compare}{unique_addrs[0]}'
+    return f'& {mask_addr} {compare}{{ {", ".join(unique_addrs)} }}'
 
 
 # Quote value in single_or_set() if this regexp matches.
@@ -2207,15 +2218,19 @@ def single_or_set(
             for value in values
         ]
 
+    # nft doesn't support "saddr { @foo, @bar }"
+    if len(values) > 1 and any(value.startswith('@') for value in values):
+        fail(f'{fileline}Only one @iplist can be used: {" ".join(values)}')
+
+    # Suffix mask "IPv6/-mask"
+    if not quote and any(
+        '/-' in value and not value.startswith('@') for value in values
+    ):
+        return suffix_mask(values, compare, fileline)
+
     # Single item
     if len(values) == 1 and ' ' not in values[0]:
-        if '/-' in values[0]:
-            return suffix_mask(values[0], compare)
         return compare + values[0]
-
-    # nft doesn't support "saddr { @foo, @bar }"
-    if any(value.startswith('@') for value in values):
-        fail(f'{fileline}Only one @iplist can be used: {" ".join(values)}')
 
     # Multiple, use "{set}"
     return f'{compare}{{ {", ".join(sorted(set(values)))} }}'

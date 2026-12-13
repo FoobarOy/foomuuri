@@ -1,9 +1,10 @@
-"""Basic unit tests for get_ip_family()."""
+"""Basic unit tests for get_ip_family() and IPv6 suffix masks."""
 # pylint: disable=import-error
 
 import unittest
+import unittest.mock
 
-from foomuuri import get_ip_family
+from foomuuri import get_ip_family, single_or_set
 
 
 class TestIsIpAddress(unittest.TestCase):
@@ -85,3 +86,67 @@ class TestIsIpAddress(unittest.TestCase):
         self.assertEqual(get_ip_family('[::/64]', strict=True), 6)
         self.assertEqual(get_ip_family('[::]/64', strict=True), 6)
         self.assertEqual(get_ip_family('::1-::2', strict=True), 6)
+
+
+class TestSuffixMask(unittest.TestCase):
+    """Unit tests for IPv6 suffix masks in single_or_set()."""
+
+    def test_single_suffix_masks(self):
+        """Test single IPv6 suffix masks across the full 0..128 range."""
+        self.assertEqual(single_or_set('::/-0'), '& :: == ::')
+        self.assertEqual(
+            single_or_set('::10:0:0:f00/-64'),
+            '& ::ffff:ffff:ffff:ffff == ::10:0:0:f00',
+        )
+        self.assertEqual(
+            single_or_set('-::10:0:0:f00/-64'),
+            '& ::ffff:ffff:ffff:ffff != ::10:0:0:f00',
+        )
+        self.assertEqual(
+            single_or_set('::1/-112'),
+            '& 0:ffff:ffff:ffff:ffff:ffff:ffff:ffff == ::1',
+        )
+        self.assertEqual(
+            single_or_set('::1/-113'),
+            '& 1:ffff:ffff:ffff:ffff:ffff:ffff:ffff == ::1',
+        )
+        self.assertEqual(
+            single_or_set('::1/-128'),
+            '& ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff == ::1',
+        )
+
+    def test_multiple_suffix_masks(self):
+        """Test multiple IPv6 suffix masks with the same mask."""
+        self.assertEqual(
+            single_or_set(['::2/-64', '::1/-64']),
+            '& ::ffff:ffff:ffff:ffff == { ::1, ::2 }',
+        )
+        self.assertEqual(
+            single_or_set(['-::2/-64', '-::1/-64']),
+            '& ::ffff:ffff:ffff:ffff != { ::1, ::2 }',
+        )
+        self.assertEqual(
+            single_or_set(['::1/-64', '::1/-64']),
+            '& ::ffff:ffff:ffff:ffff == ::1',
+        )
+
+    def test_iplist_name_with_slash_dash(self):
+        """Test @iplist name containing '/-' is not treated as suffix mask."""
+        self.assertEqual(single_or_set(['@_./-_4']), '@_./-_4')
+
+    @unittest.mock.patch('foomuuri.fail', side_effect=SystemExit)
+    def test_invalid_mixed_suffix_masks(self, fail):
+        """Reject mixing different suffix masks or non-suffix addresses."""
+        with self.assertRaises(SystemExit):
+            single_or_set(['::1/-64', '::2/-32'], 'File line: ')
+        fail.assert_called_once_with(
+            "File line: Can't mix different suffix masks: ::1/-64 ::2/-32"
+        )
+
+        fail.reset_mock()
+        with self.assertRaises(SystemExit):
+            single_or_set(['::1/-64', '2001:db8::1'], 'File line: ')
+        fail.assert_called_once_with(
+            "File line: Can't mix suffix mask and non-suffix mask "
+            'addresses: ::1/-64 2001:db8::1'
+        )
