@@ -2,102 +2,120 @@
 
 _comp_cmd_foomuuri()
 {
+    # shellcheck disable=SC2034
     local cur prev words cword was_split comp_args
     _comp_initialize -s -- "$@" || return
 
-    local option_count=0
-    for word in "${words[@]}"; do
-	if [[ "${word}" == --* ]]; then
-	    option_count=$((option_count+1))
-	fi
-    done
-
-    case $((cword-option_count)) in
-	1)
-	    _comp_compgen -- -W "help start stop reload try-reload status check block ruleset macro counter iplist set"
-	    ;;
-	2)
-	    case ${prev} in
-		ruleset | macro | counter)
-		    _comp_compgen -- -W "list"
-		    ;;
-		iplist)
-		    _comp_compgen -- -W "status list add del flush refresh"
-		    ;;
-		set)
-		    _comp_compgen -- -W "interface"
-		    ;;
-	    esac
-	    ;;
-	3)
-	    case ${prev} in
-		list)
-		    case ${words[cword-2]} in
-			ruleset)
-			    zones=$(foomuuri --quiet --quiet status | sed '/^   /!d; s/^ *//; s/ .*//')
-			    if [[ ${cur} =~ "-" ]]; then
-				for szone in ${zones}; do
-				    for dzone in ${zones}; do
-					_comp_compgen -a -- -W "${szone}-${dzone}"
-				    done
-				done
-			    else
-				for zone in ${zones}; do
-				    _comp_compgen -a -- -W "${zone}-"
-				done
-				compopt -o nospace
-			    fi
-			    ;;
-			macro)
-			    macros=$(foomuuri --quiet --quiet macro list | sed '/^   /!d; s/^ *//; s/ .*//')
-			    _comp_compgen -- -W "${macros}"
-			    ;;
-			counter)
-			    counters=$(foomuuri --quiet --quiet counter list | sed '1,2d; s/ .*//')
-			    _comp_compgen -- -W "${counters}"
-			    ;;
-			iplist)
-			    iplists=$(foomuuri --quiet --quiet iplist status | sed '/^@/!d; s/ .*//')
-			    _comp_compgen -- -W "${iplists}"
-			    ;;
-		    esac
-		    ;;
-		status | add | del | flush | refresh)  # iplist
-		    iplists=$(foomuuri --quiet --quiet iplist status | sed '/^@/!d; s/ .*//')
-		    _comp_compgen -- -W "${iplists}"
-		    ;;
-		interface)  # set
-		    interfaces=$(ip link show | sed '/^[0-9]\+: /!d; s/[0-9]\+: //; /lo:/d; s/:.*//')
-		    _comp_compgen -- -W "${interfaces}"
-		    ;;
-	    esac
-	    ;;
-	4)
-	    interfaces=$(ip link show | sed '/^[0-9]\+: /!d; s/[0-9]\+: //; /lo:/d; s/:.*//')
-	    for intf in ${interfaces}; do
-		if [ "${prev}" = "${intf}" ]; then  # set interface intf
-		    _comp_compgen -- -W "zone"
-		fi
-	    done
-	    ;;
-	5)
-	    case ${prev} in
-		zone)  # set interface intf zone
-		    zones=$(foomuuri --quiet --quiet status | sed '/^   /!d; s/^ *//; s/ .*//')
-		    _comp_compgen -- -W "${zones} -"
-		    return  # "-" is not an option
-		    ;;
-	    esac
-	    ;;
-    esac
-
-    [[ ${was_split} ]] && return
-
-    if [[ ${cur} == -* ]]; then
-        _comp_compgen_help
-	[[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+    # Handle --set=OPTION=VALUE completion
+    if [[ ${was_split} && ${prev} == --set ]]; then
+        if [[ ${cur} != *=* ]]; then
+            local set_opts="log_rate= log_input= log_output= log_forward=
+                log_rpfilter= log_invalid= log_smurfs= log_prefix= log_level=
+                localhost_zone= dbus_zone= rpfilter= flowtable= counter=
+                permanent_counter= set_size= recursion_limit= priority_offset=
+                dbus_firewalld= nft_bin= try_reload_timeout= etc_dir=
+                share_dir= state_dir= run_dir= good_file= next_file=
+                iplist_cache_file= zone_file= monitor_statistics_file=
+                fork= verbose= syslog="
+            _comp_compgen -- -W "${set_opts}"
+            compopt -o nospace
+        fi
+        return
     fi
 
+    # Collect positional arguments before the cursor (skip --options)
+    local -a pos=()
+    local i
+    for ((i = 1; i < cword; i++)); do
+        if [[ ${words[i]} != --* ]]; then
+            pos+=("${words[i]}")
+        fi
+    done
+
+    # Option completion when current word starts with "-"
+    # (except "-" as zone removal argument in "set interface IFACE zone -")
+    if [[ ${cur} == -* ]] && ! [[ ${#pos[@]} -eq 4 && ${pos[0]} == set && ${pos[1]} == interface && ${pos[3]} == zone ]]; then
+        _comp_compgen_help
+        [[ ${COMPREPLY-} == *= ]] && compopt -o nospace
+        return
+    fi
+
+    local zones szone dzone zone macros counters iplists interfaces
+    case ${#pos[@]} in
+        0)
+            _comp_compgen -- -W "help start stop reload try-reload status check block ruleset macro counter iplist set"
+            ;;
+        1)
+            case ${pos[0]} in
+                ruleset | macro)
+                    _comp_compgen -- -W "list"
+                    ;;
+                counter)
+                    _comp_compgen -- -W "list reset"
+                    ;;
+                iplist)
+                    _comp_compgen -- -W "status list add del flush refresh"
+                    ;;
+                set)
+                    _comp_compgen -- -W "interface"
+                    ;;
+            esac
+            ;;
+        *)
+            case "${pos[0]} ${pos[1]}" in
+                "ruleset list")
+                    zones=$(foomuuri --quiet --quiet status 2>/dev/null | sed '/^   /!d; s/^ *//; s/ .*//')
+                    if [[ ${cur} == *-* ]]; then
+                        for szone in ${zones}; do
+                            for dzone in ${zones}; do
+                                _comp_compgen -a -- -W "${szone}-${dzone}"
+                            done
+                        done
+                    else
+                        for zone in ${zones}; do
+                            _comp_compgen -a -- -W "${zone}-"
+                        done
+                        compopt -o nospace
+                    fi
+                    ;;
+                "macro list")
+                    macros=$(foomuuri --quiet --quiet macro list 2>/dev/null | sed '/^   /!d; s/^ *//; s/ .*//')
+                    _comp_compgen -- -W "${macros}"
+                    ;;
+                "counter list" | "counter reset")
+                    counters=$(foomuuri --quiet --quiet counter list 2>/dev/null | sed '1,2d; s/ .*//')
+                    _comp_compgen -- -W "${counters}"
+                    ;;
+                "iplist status" | "iplist list" | "iplist flush" | "iplist refresh")
+                    iplists=$(foomuuri --quiet --quiet iplist status 2>/dev/null | sed '/^@/!d; s/ .*//')
+                    _comp_compgen -- -W "${iplists}"
+                    ;;
+                "iplist add" | "iplist del")
+                    if [[ ${#pos[@]} -eq 2 ]]; then
+                        iplists=$(foomuuri --quiet --quiet iplist status 2>/dev/null | sed '/^@/!d; s/ .*//')
+                        _comp_compgen -- -W "${iplists}"
+                    fi
+                    ;;
+                "set interface")
+                    case ${#pos[@]} in
+                        2)
+                            interfaces=$(ip link show 2>/dev/null | sed '/^[0-9]\+: /!d; s/^[0-9]\+: //; s/[@:].*//; /^lo$/d')
+                            _comp_compgen -- -W "${interfaces}"
+                            ;;
+                        3)
+                            _comp_compgen -- -W "zone"
+                            ;;
+                        4)
+                            if [[ ${pos[3]} == zone ]]; then
+                                zones=$(foomuuri --quiet --quiet status 2>/dev/null | sed '/^   /!d; /[[:space:]]lo\([[:space:]]\|$\)/d; s/^ *//; s/ .*//; /^localhost$/d')
+                                _comp_compgen -- -W "${zones} -"
+                            fi
+                            ;;
+                    esac
+                    ;;
+            esac
+            ;;
+    esac
 } && complete -F _comp_cmd_foomuuri foomuuri
 
 # ex: filetype=sh
