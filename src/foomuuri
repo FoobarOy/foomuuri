@@ -1239,9 +1239,47 @@ def parse_config_templates(
             macros[macro_name].extend(line[1])
 
 
+def expand_macro_group(
+    group: list[str], macros: Macros
+) -> tuple[list[str], bool]:
+    """Expand first macro occurrence in a single ';'-delimited macro group."""
+    for index, word in enumerate(group):
+        if word not in macros:
+            continue
+        expanded = []
+        for is_split, part in itertools.groupby(
+            macros[word], lambda spl: spl == ';'
+        ):
+            if is_split:
+                expanded.append(';')
+            else:
+                expanded.extend(
+                    group[:index]  # prefix in original
+                    + list(part)  # expansion
+                    + group[index + 1 :]  # suffix in original
+                )
+        return expanded, True
+    return group, False
+
+
+def expand_macro_value(
+    value: list[str], macros: Macros
+) -> tuple[list[str], bool]:
+    """Expand one pass of nested macros across all ';'-delimited groups."""
+    new_value = []
+    found = False
+    for is_split, group in itertools.groupby(value, lambda spl: spl == ';'):
+        if is_split:
+            new_value.append(';')
+            continue
+        expanded, changed = expand_macro_group(list(group), macros)
+        new_value.extend(expanded)
+        found = found or changed
+    return new_value, found
+
+
 def parse_config_macros(config: dict) -> Macros:
     """Parse macro{} from config. Recursively expand macro in macro{}."""
-    # pylint: disable=too-many-branches
     # Parse macro{} to dict
     macros = {}
     macroline = {}
@@ -1264,47 +1302,12 @@ def parse_config_macros(config: dict) -> Macros:
 
     # Expand macro in macro{}. Keep going as long as there was some expansion
     # done. This can happen if macro group contains multiple macros.
-    # pylint: disable=too-many-nested-blocks
-    # ruff: ignore[too-many-nested-blocks]
     while True:
         found = False
-
-        # Expand each macro
         for macro, value in macros.items():
-            new_value = []
-
-            # Macro value can have ";". Check each group separately as it can
-            # have prefix and suffix which must be copied to each expansion.
-            for is_split, group in itertools.groupby(
-                value, lambda spl: spl == ';'
-            ):
-                if is_split:
-                    new_value.append(';')
-                    continue
-
-                # Check each item in group
-                group = list(group)
-                for index, word in enumerate(group):
-                    if word in macros:
-                        # Macro expansion is found! Expansion can have
-                        # ";", so add each part separately.
-                        for is_split2, group2 in itertools.groupby(
-                            macros[word], lambda spl: spl == ';'
-                        ):
-                            if is_split2:
-                                new_value.append(';')
-                            else:
-                                new_value.extend(
-                                    group[:index]  # prefix in original
-                                    + list(group2)  # expansion
-                                    + group[index + 1 :]  # suffix in original
-                                )
-                        found = True
-                        break
-                else:
-                    # No expansion in this group, add it as is
-                    new_value.extend(group)
+            new_value, changed = expand_macro_value(value, macros)
             macros[macro] = new_value
+            found = found or changed
             if macro in new_value:
                 fail(
                     f'{macroline[macro]}Macro "{macro}" expands to '
