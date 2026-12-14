@@ -4641,6 +4641,14 @@ def get_url(url: str, options: IPListSourceOptions) -> str | None:
         if response.status != 200:
             raise ValueError(f'status code: {response.status}')
 
+        content_encoding = (
+            response.headers.get('content-encoding', '').strip().lower()
+        )
+        if content_encoding and content_encoding != 'identity':
+            raise ValueError(
+                f'unsupported content-encoding: {content_encoding}'
+            )
+
         content_length = int(response.headers.get('content-length', 0))
         if content_length > max_size:
             raise ValueError(
@@ -4662,14 +4670,18 @@ def get_url(url: str, options: IPListSourceOptions) -> str | None:
         # pylint: disable=import-outside-toplevel
         import urllib3
 
-        with urllib3.PoolManager().request(
-            method='GET',
-            url=remove_filters(url),
-            decode_content=False,
-            preload_content=False,
-            retries=urllib3.Retry(**INTERNAL.url_get_retries),
-            timeout=urllib3.Timeout(**INTERNAL.url_get_timeout),
-        ) as response:
+        with (
+            urllib3.PoolManager() as http,
+            http.request(
+                method='GET',
+                url=remove_filters(url),
+                headers={'Accept-Encoding': 'identity'},
+                decode_content=False,
+                preload_content=False,
+                retries=urllib3.Retry(**INTERNAL.url_get_retries),
+                timeout=urllib3.Timeout(**INTERNAL.url_get_timeout),
+            ) as response,
+        ):
             return get_response_content(response, options.max_size).decode(
                 'utf-8', errors='ignore'
             )
@@ -4683,10 +4695,7 @@ def get_url(url: str, options: IPListSourceOptions) -> str | None:
             warning(
                 f'Can\'t download iplist URL "{remove_filters(url)}": {error}'
             )
-    finally:
-        with contextlib.suppress(NameError):
-            response.drain_conn()
-            response.release_conn()
+    return None
 
 
 def get_file(
