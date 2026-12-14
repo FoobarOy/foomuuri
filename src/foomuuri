@@ -4041,6 +4041,7 @@ if HAVE_DBUS:
         """D-Bus server for Foomuuri."""
 
         # pylint: disable=invalid-name  # dbus method names
+        # pylint: disable=too-many-arguments,too-many-positional-arguments
 
         polkit = None
 
@@ -4062,13 +4063,35 @@ if HAVE_DBUS:
                 CONFIG.nft_bin + ['--file', '-'], stdin=lines
             )
 
-        def verify_polkit_privilege(
+        def run_with_polkit_privilege(
             self,
             sender: str | None,
             privilege: str,
+            action: collections.abc.Callable[[], typing.Any],
+            *,
+            reply_cb: collections.abc.Callable[[typing.Any], None],
+            error_cb: collections.abc.Callable[[Exception], None],
         ) -> None:
-            """Verify authorization from PolicyKit."""
-            # Initialize polkit connections
+            """Verify authorization from PolicyKit asynchronously."""
+
+            def invoke_action() -> None:
+                try:
+                    reply_cb(action())
+                except Exception as error:  # pylint: disable=broad-exception-caught  # ruff: ignore[blind-except]
+                    error_cb(error)
+
+            def on_polkit_reply(result: typing.Any) -> None:
+                if result[0]:  # Is authorized?
+                    invoke_action()
+                else:
+                    error_cb(FoomuuriDbusException('Authorization failed'))
+
+            def on_polkit_error(error: Exception) -> None:
+                warning(str(error))
+                self.polkit = None  # Reconnect on next call
+                error_cb(FoomuuriDbusException('Authorization failed'))
+
+            # Initialize polkit connection
             if not self.polkit:
                 try:
                     self.polkit = dbus.Interface(
@@ -4080,36 +4103,35 @@ if HAVE_DBUS:
                     )
                 except dbus.DBusException:
                     # No polkit, fallback to check that UID == 0
-                    iface = dbus.Interface(
-                        dbus.SystemBus().get_object(
-                            'org.freedesktop.DBus', '/org/freedesktop/DBus'
-                        ),
-                        'org.freedesktop.DBus',
-                    )
-                    with contextlib.suppress(ValueError):
+                    try:
+                        iface = dbus.Interface(
+                            dbus.SystemBus().get_object(
+                                'org.freedesktop.DBus', '/org/freedesktop/DBus'
+                            ),
+                            'org.freedesktop.DBus',
+                        )
                         if int(iface.GetConnectionUnixUser(sender)) == 0:
+                            invoke_action()
                             return
-                    raise FoomuuriDbusException(
-                        'Authorization failed'
-                    ) from None
+                    except (dbus.DBusException, ValueError):
+                        pass
+                    error_cb(FoomuuriDbusException('Authorization failed'))
+                    return
 
-            # Verify authorization from polkit
+            # Verify authorization from polkit without blocking GLib mainloop
             try:
-                result = self.polkit.CheckAuthorization(
+                self.polkit.CheckAuthorization(
                     ('system-bus-name', {'name': sender}),
                     privilege,
                     {},
                     1,
                     '',
                     timeout=60,
+                    reply_handler=on_polkit_reply,
+                    error_handler=on_polkit_error,
                 )
-                is_authorized = result[0]
-                if is_authorized:
-                    return
             except dbus.DBusException as error:
-                warning(str(error))
-                self.polkit = None  # Reconnect on next call
-            raise FoomuuriDbusException('Authorization failed') from None
+                on_polkit_error(error)
 
         @staticmethod
         def remove_interface(
@@ -4262,196 +4284,193 @@ if HAVE_DBUS:
             in_signature='',
             out_signature='as',
             sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
         )
-        def getZones(self, sender: str | None = None) -> list[str]:
+        def getZones(
+            self,
+            sender: str | None = None,
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
             """Get list of available zones.
 
             "localhost" can't have any interfaces so don't include it.
             """
-            self.verify_polkit_privilege(sender, 'fi.foobar.Foomuuri1.info')
-            return [
-                name for name in self.zones if name != CONFIG.localhost_zone
-            ]
+            self.run_with_polkit_privilege(
+                sender,
+                'fi.foobar.Foomuuri1.info',
+                lambda: [
+                    name
+                    for name in self.zones
+                    if name != CONFIG.localhost_zone
+                ],
+                reply_cb=reply_cb,
+                error_cb=error_cb,
+            )
 
         @dbus.service.method(
             'fi.foobar.Foomuuri1.zone',
             in_signature='ss',
             out_signature='s',
             sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
         )
         def removeInterface(
             self,
             zone: str,
             interface: str,
             sender: str | None = None,
-        ) -> str:
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
             """Remove interface from zone, or from all if zone is empty.
 
             This is currently always handled as "from all".
             Return: previous zone
             """
-            self.verify_polkit_privilege(sender, 'fi.foobar.Foomuuri1.config')
-            if not Validators.str_interface_name(interface):
-                raise FoomuuriDbusException(
-                    f'Invalid interface name: {interface}'
+
+            def action() -> str:
+                if not Validators.str_interface_name(interface):
+                    raise FoomuuriDbusException(
+                        f'Invalid interface name: {interface}'
+                    )
+                verbose(
+                    f'Interface "{interface}" remove from zone "{zone}"', 0
                 )
-            verbose(f'Interface "{interface}" remove from zone "{zone}"', 0)
-            return self.change_interface_zone(interface, '')[0]
+                return self.change_interface_zone(interface, '')[0]
+
+            self.run_with_polkit_privilege(
+                sender,
+                'fi.foobar.Foomuuri1.config',
+                action,
+                reply_cb=reply_cb,
+                error_cb=error_cb,
+            )
 
         @dbus.service.method(
             'fi.foobar.Foomuuri1.zone',
             in_signature='ss',
             out_signature='s',
             sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
         )
         def addInterface(
             self,
             zone: str,
             interface: str,
             sender: str | None = None,
-        ) -> str:
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
             """Add interface to zone.
 
             There can be only one zone per interface so it will be removed
             from previous zone if needed.
             Return: new zone
             """
-            self.verify_polkit_privilege(sender, 'fi.foobar.Foomuuri1.config')
-            if not Validators.str_interface_name(interface):
-                raise FoomuuriDbusException(
-                    f'Invalid interface name: {interface}'
+
+            def action() -> str:
+                if not Validators.str_interface_name(interface):
+                    raise FoomuuriDbusException(
+                        f'Invalid interface name: {interface}'
+                    )
+                target_zone = self.parse_default_zone(interface, zone)
+                verbose(
+                    f'Interface "{interface}" add to zone "{target_zone}"', 0
                 )
-            zone = self.parse_default_zone(interface, zone)
-            verbose(f'Interface "{interface}" add to zone "{zone}"', 0)
-            return self.change_interface_zone(interface, zone)[1]
+                return self.change_interface_zone(interface, target_zone)[1]
+
+            self.run_with_polkit_privilege(
+                sender,
+                'fi.foobar.Foomuuri1.config',
+                action,
+                reply_cb=reply_cb,
+                error_cb=error_cb,
+            )
 
         @dbus.service.method(
             'fi.foobar.Foomuuri1.zone',
             in_signature='ss',
             out_signature='s',
             sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
         )
         def changeZoneOfInterface(
             self,
             zone: str,
             interface: str,
             sender: str | None = None,
-        ) -> str:
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
             """Change interface to zone.
 
             Return: previous zone
             """
-            self.verify_polkit_privilege(sender, 'fi.foobar.Foomuuri1.config')
-            if not Validators.str_interface_name(interface):
-                raise FoomuuriDbusException(
-                    f'Invalid interface name: {interface}'
+
+            def action() -> str:
+                if not Validators.str_interface_name(interface):
+                    raise FoomuuriDbusException(
+                        f'Invalid interface name: {interface}'
+                    )
+                target_zone = self.parse_default_zone(interface, zone)
+                verbose(
+                    f'Interface "{interface}" change to zone "{target_zone}"',
+                    0,
                 )
-            zone = self.parse_default_zone(interface, zone)
-            verbose(f'Interface "{interface}" change to zone "{zone}"', 0)
-            return self.change_interface_zone(interface, zone)[0]
+                return self.change_interface_zone(interface, target_zone)[0]
+
+            self.run_with_polkit_privilege(
+                sender,
+                'fi.foobar.Foomuuri1.config',
+                action,
+                reply_cb=reply_cb,
+                error_cb=error_cb,
+            )
 
     class DbusFirewalld(DbusFoomuuri):
         """D-Bus server for firewalld emulation."""
 
         # pylint: disable=invalid-name  # dbus method names
+        # pylint: disable=too-many-arguments,too-many-positional-arguments
 
         @dbus.service.method(
             'org.fedoraproject.FirewallD1.zone',
             in_signature='',
             out_signature='as',
             sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
         )
-        def getZones(self, sender: str | None = None) -> list[str]:
+        def getZones(
+            self,
+            sender: str | None = None,
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
             """Get list of available zones."""
-            return super().getZones(sender)
+            super().getZones(sender, reply_cb, error_cb)
 
         @dbus.service.method(
             'org.fedoraproject.FirewallD1.zone',
             in_signature='ss',
             out_signature='s',
             sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
         )
         def removeInterface(
             self,
             zone: str,
             interface: str,
             sender: str | None = None,
-        ) -> str:
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
             """Remove interface from zone, or from all if zone is empty.
 
             Return: previous zone
             """
-            return super().removeInterface(zone, interface, sender)
-
-        @dbus.service.method(
-            'org.fedoraproject.FirewallD1.zone',
-            in_signature='ss',
-            out_signature='s',
-            sender_keyword='sender',
-        )
-        def addInterface(
-            self,
-            zone: str,
-            interface: str,
-            sender: str | None = None,
-        ) -> str:
-            """Add interface to zone.
-
-            Return: new zone
-            """
-            return super().addInterface(zone, interface, sender)
-
-        @dbus.service.method(
-            'org.fedoraproject.FirewallD1.zone',
-            in_signature='ss',
-            out_signature='s',
-            sender_keyword='sender',
-        )
-        def changeZoneOfInterface(
-            self,
-            zone: str,
-            interface: str,
-            sender: str | None = None,
-        ) -> str:
-            """Change interface to zone.
-
-            Return: previous zone
-            """
-            return super().changeZoneOfInterface(zone, interface, sender)
-
-        @dbus.service.method(
-            'org.fedoraproject.FirewallD1.zone',
-            in_signature='s',
-            out_signature='s',
-            sender_keyword='sender',
-        )
-        def getZoneOfSource(
-            self, source: str, sender: str | None = None
-        ) -> str:
-            """Get current zone of source.
-
-            These calls are used by netavark (run by Podman) to set
-            container's IP address to "trusted" zone. There is no such thing
-            in Foomuuri.
-            """
-            self.verify_polkit_privilege(sender, 'fi.foobar.Foomuuri1.info')
-            if not get_ip_family(source):
-                raise FoomuuriDbusException('Invalid source address')
-            return ''  # It's not in any zone
-
-        @dbus.service.method(
-            'org.fedoraproject.FirewallD1.zone',
-            in_signature='ss',
-            out_signature='s',
-            sender_keyword='sender',
-        )
-        def changeZoneOfSource(
-            self, zone: str, source: str, sender: str | None = None
-        ) -> str:
-            """Change source to zone. See above getZoneOfSource()."""
-            self.verify_polkit_privilege(sender, 'fi.foobar.Foomuuri1.config')
-            raise FoomuuriDbusException(
-                f'Not implemented: change {source} to "{zone}"'
+            super().removeInterface(
+                zone, interface, sender, reply_cb, error_cb
             )
 
         @dbus.service.method(
@@ -4459,14 +4478,137 @@ if HAVE_DBUS:
             in_signature='ss',
             out_signature='s',
             sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
+        )
+        def addInterface(
+            self,
+            zone: str,
+            interface: str,
+            sender: str | None = None,
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
+            """Add interface to zone.
+
+            Return: new zone
+            """
+            super().addInterface(zone, interface, sender, reply_cb, error_cb)
+
+        @dbus.service.method(
+            'org.fedoraproject.FirewallD1.zone',
+            in_signature='ss',
+            out_signature='s',
+            sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
+        )
+        def changeZoneOfInterface(
+            self,
+            zone: str,
+            interface: str,
+            sender: str | None = None,
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
+            """Change interface to zone.
+
+            Return: previous zone
+            """
+            super().changeZoneOfInterface(
+                zone, interface, sender, reply_cb, error_cb
+            )
+
+        @dbus.service.method(
+            'org.fedoraproject.FirewallD1.zone',
+            in_signature='s',
+            out_signature='s',
+            sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
+        )
+        def getZoneOfSource(
+            self,
+            source: str,
+            sender: str | None = None,
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
+            """Get current zone of source.
+
+            These calls are used by netavark (run by Podman) to set
+            container's IP address to "trusted" zone. There is no such thing
+            in Foomuuri.
+            """
+
+            def action() -> str:
+                if not get_ip_family(source):
+                    raise FoomuuriDbusException('Invalid source address')
+                return ''  # It's not in any zone
+
+            self.run_with_polkit_privilege(
+                sender,
+                'fi.foobar.Foomuuri1.info',
+                action,
+                reply_cb=reply_cb,
+                error_cb=error_cb,
+            )
+
+        @dbus.service.method(
+            'org.fedoraproject.FirewallD1.zone',
+            in_signature='ss',
+            out_signature='s',
+            sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
+        )
+        def changeZoneOfSource(
+            self,
+            zone: str,
+            source: str,
+            sender: str | None = None,
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
+            """Change source to zone. See above getZoneOfSource()."""
+
+            def action() -> typing.NoReturn:
+                raise FoomuuriDbusException(
+                    f'Not implemented: change {source} to "{zone}"'
+                )
+
+            self.run_with_polkit_privilege(
+                sender,
+                'fi.foobar.Foomuuri1.config',
+                action,
+                reply_cb=reply_cb,
+                error_cb=error_cb,
+            )
+
+        @dbus.service.method(
+            'org.fedoraproject.FirewallD1.zone',
+            in_signature='ss',
+            out_signature='s',
+            sender_keyword='sender',
+            async_callbacks=('reply_cb', 'error_cb'),
         )
         def removeSource(
-            self, zone: str, source: str, sender: str | None = None
-        ) -> str:
+            self,
+            zone: str,
+            source: str,
+            sender: str | None = None,
+            reply_cb: typing.Any = None,
+            error_cb: typing.Any = None,
+        ) -> None:
             """Remove source from zone. See above getZoneOfSource()."""
-            self.verify_polkit_privilege(sender, 'fi.foobar.Foomuuri1.config')
-            raise FoomuuriDbusException(
-                f'Not implemented: remove {source} from "{zone}"'
+
+            def action() -> typing.NoReturn:
+                raise FoomuuriDbusException(
+                    f'Not implemented: remove {source} from "{zone}"'
+                )
+
+            self.run_with_polkit_privilege(
+                sender,
+                'fi.foobar.Foomuuri1.config',
+                action,
+                reply_cb=reply_cb,
+                error_cb=error_cb,
             )
 
     def command_dbus() -> None:
