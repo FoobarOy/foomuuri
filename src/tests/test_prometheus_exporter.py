@@ -1,0 +1,201 @@
+"""Unit tests for prometheus-foomuuri-exporter."""
+# pylint: disable=import-error
+
+import importlib.abc
+import importlib.machinery
+import importlib.util
+import json
+import pathlib
+import subprocess
+import tempfile
+import types
+import typing
+import unittest
+from unittest import mock
+
+HAVE_PROMETHEUS = importlib.util.find_spec('prometheus_client') is not None
+
+
+def _load_exporter():
+    """Load prometheus/prometheus-foomuuri-exporter as a Python module."""
+    spec = importlib.util.spec_from_loader(
+        'prometheus_foomuuri_exporter',
+        importlib.machinery.SourceFileLoader(
+            'prometheus_foomuuri_exporter',
+            './prometheus/prometheus-foomuuri-exporter',
+        ),
+    )
+    if (
+        spec is None
+        or not isinstance(spec.loader, importlib.abc.Loader)
+        or (mod := importlib.util.module_from_spec(spec)) is None
+    ):
+        raise RuntimeError('Failed to load prometheus-foomuuri-exporter')
+    spec.loader.exec_module(mod)
+    return mod
+
+
+EXPORTER: typing.Any = _load_exporter() if HAVE_PROMETHEUS else None
+
+
+@unittest.skipUnless(HAVE_PROMETHEUS, 'prometheus_client not installed')
+class TestMonitorCollector(unittest.TestCase):
+    """Test MonitorCollector.collect()."""
+
+    def test_valid_monitor_statistics(self):
+        """Export up, packet loss ratio, and average ping latency."""
+        stats = {
+            'isp': {'type': 'group', 'state': True, 'time': []},
+            'isp1': {
+                'type': 'target',
+                'state': True,
+                'time': [10.0, None, 20.0, 30.0],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmpdir:
+            stat_file = pathlib.Path(tmpdir) / 'monitor.statistics'
+            stat_file.write_text(json.dumps(stats), encoding='utf-8')
+            collector = EXPORTER.MonitorCollector(
+                types.SimpleNamespace(statistics_file=str(stat_file))
+            )
+            metrics = {m.name: m.samples for m in collector.collect()}
+
+        up = {
+            (s.labels['type'], s.labels['name']): s.value
+            for s in metrics['foomuuri_monitor_up']
+        }
+        self.assertEqual(up, {('group', 'isp'): 1, ('target', 'isp1'): 1})
+
+        loss = {
+            (s.labels['type'], s.labels['name']): s.value
+            for s in metrics['foomuuri_monitor_packet_loss_ratio']
+        }
+        self.assertAlmostEqual(loss['target', 'isp1'], 0.25)
+
+        ping = {
+            (s.labels['type'], s.labels['name']): s.value
+            for s in metrics['foomuuri_monitor_ping_seconds']
+        }
+        self.assertAlmostEqual(ping['target', 'isp1'], 0.02)
+
+    def test_malformed_or_missing_keys_do_not_crash(self):
+        """Missing keys or bad JSON shapes do not raise exceptions."""
+        bad_payloads = [
+            '[]',
+            json.dumps(
+                {
+                    'broken_entry': 'not-a-dict',
+                    'missing_type': {'state': True, 'time': [10.0]},
+                    'missing_state_and_time': {'type': 'target'},
+                    'bad_time_values': {
+                        'type': 'target',
+                        'state': False,
+                        'time': ['oops', True, 10.0, None],
+                    },
+                }
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            stat_file = pathlib.Path(tmpdir) / 'monitor.statistics'
+            for payload in bad_payloads:
+                stat_file.write_text(payload, encoding='utf-8')
+                collector = EXPORTER.MonitorCollector(
+                    types.SimpleNamespace(statistics_file=str(stat_file))
+                )
+                self.assertIsInstance(list(collector.collect()), list)
+
+
+@unittest.skipUnless(HAVE_PROMETHEUS, 'prometheus_client not installed')
+class TestRulesetCollector(unittest.TestCase):
+    """Test RulesetCollector.collect()."""
+
+    @staticmethod
+    def _make_collector(set_exclude='^_'):
+        """Create RulesetCollector with default filter regexes."""
+        return EXPORTER.RulesetCollector(
+            types.SimpleNamespace(
+                set_include='.',
+                set_exclude=set_exclude,
+                counter_include='.',
+                counter_exclude='$^',
+            )
+        )
+
+    def test_lists_sets_and_counters_separately_with_timeout(self):
+        """Uses list sets + list counters, strips only _4/_6, skips ^_."""
+        sets_json = json.dumps(
+            {
+                'nftables': [
+                    {'set': {'name': 'foo_4', 'elem': ['10.0.0.1']}},
+                    {'set': {'name': 'foo_6', 'elem': ['::1', '::2']}},
+                    {'set': {'name': 'customset', 'elem': ['1.2.3.4']}},
+                    {'set': {'name': '_lograte_set_4', 'elem': ['10.0.0.1']}},
+                    {'set': {'name': '_rate_set_1_4', 'elem': ['10.0.0.2']}},
+                ]
+            }
+        )
+        counters_json = json.dumps(
+            {
+                'nftables': [
+                    {
+                        'counter': {
+                            'name': 'web_in',
+                            'bytes': 1234,
+                            'packets': 9,
+                        }
+                    }
+                ]
+            }
+        )
+        procs = [
+            subprocess.CompletedProcess([], 0, stdout=sets_json),
+            subprocess.CompletedProcess([], 0, stdout=counters_json),
+        ]
+        collector = self._make_collector()
+        with mock.patch('subprocess.run', side_effect=procs) as mock_run:
+            metrics = {m.name: m.samples for m in collector.collect()}
+
+        self.assertEqual(mock_run.call_count, 2)
+        self.assertEqual(
+            mock_run.call_args_list[0].args[0],
+            ['nft', '--json', 'list', 'sets', 'table', 'inet', 'foomuuri'],
+        )
+        self.assertEqual(
+            mock_run.call_args_list[1].args[0],
+            ['nft', '--json', 'list', 'counters', 'table', 'inet', 'foomuuri'],
+        )
+        for call in mock_run.call_args_list:
+            self.assertEqual(call.kwargs['timeout'], 30)
+
+        sets = {
+            s.labels['name']: s.value for s in metrics['foomuuri_set_elements']
+        }
+        self.assertEqual(sets, {'foo': 3, 'customset': 1})
+
+        bytes_total = {
+            s.labels['name']: s.value
+            for s in metrics['foomuuri_counter_bytes']
+            if s.name == 'foomuuri_counter_bytes_total'
+        }
+        packets_total = {
+            s.labels['name']: s.value
+            for s in metrics['foomuuri_counter_packets']
+            if s.name == 'foomuuri_counter_packets_total'
+        }
+        self.assertEqual(bytes_total, {'web_in': 1234})
+        self.assertEqual(packets_total, {'web_in': 9})
+
+    def test_timeout_or_error_returns_empty(self):
+        """TimeoutExpired or non-zero exit returns no metrics cleanly."""
+        collector = self._make_collector()
+        with mock.patch(
+            'subprocess.run',
+            side_effect=subprocess.TimeoutExpired('nft', 30),
+        ):
+            self.assertEqual(list(collector.collect()), [])
+
+        with mock.patch(
+            'subprocess.run',
+            return_value=subprocess.CompletedProcess([], 1, stdout=''),
+        ):
+            self.assertEqual(list(collector.collect()), [])

@@ -34,6 +34,14 @@ class MonitorCollector(Collector):
             stats = json.loads(self._stat_file.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             return
+        if not isinstance(stats, dict):
+            return
+
+        entries = [
+            (name, value)
+            for name, value in stats.items()
+            if isinstance(value, dict) and 'type' in value
+        ]
 
         # Target/group state
         g = GaugeMetricFamily(
@@ -41,8 +49,11 @@ class MonitorCollector(Collector):
             'Target connectivity status.',
             labels=['type', 'name'],
         )
-        for name, value in stats.items():
-            g.add_metric([value['type'], name], value['state'])
+        for name, value in entries:
+            if value.get('state') is not None:
+                g.add_metric(
+                    [str(value['type']), name], int(bool(value['state']))
+                )
         yield g
 
         # Target packet loss
@@ -51,11 +62,12 @@ class MonitorCollector(Collector):
             'Average ping packet loss.',
             labels=['type', 'name'],
         )
-        for name, value in stats.items():
-            if not value['time']:
+        for name, value in entries:
+            times_raw = value.get('time')
+            if not isinstance(times_raw, list) or not times_raw:
                 continue
-            loss = sum(1 for item in value['time'] if item is None)
-            g.add_metric([value['type'], name], loss / len(value['time']))
+            loss = sum(1 for item in times_raw if item is None)
+            g.add_metric([str(value['type']), name], loss / len(times_raw))
         yield g
 
         # Target packet ping latency
@@ -64,11 +76,18 @@ class MonitorCollector(Collector):
             'Average network round trip time.',
             labels=['type', 'name'],
         )
-        for name, value in stats.items():
-            times = [item / 1000 for item in value['time'] if item is not None]
+        for name, value in entries:
+            times_raw = value.get('time')
+            if not isinstance(times_raw, list):
+                continue
+            times = [
+                item / 1000
+                for item in times_raw
+                if isinstance(item, int | float) and not isinstance(item, bool)
+            ]
             if not times:
                 continue
-            g.add_metric([value['type'], name], sum(times) / len(times))
+            g.add_metric([str(value['type']), name], sum(times) / len(times))
         yield g
 
 
@@ -85,29 +104,51 @@ class RulesetCollector(Collector):
         self._counter_include = re.compile(args.counter_include)
         self._counter_exclude = re.compile(args.counter_exclude)
 
-    def collect(self):
-        """Return ruleset metrics."""
+    @staticmethod
+    def _run_nft(cmd: list[str]) -> list[dict] | None:
+        """Run nft --json command and return nftables items, or None."""
         try:
-            nftdata = json.loads(
-                subprocess.run(
-                    ['nft', '--json', 'list', 'table', 'inet', 'foomuuri'],
-                    stdout=subprocess.PIPE,
-                    check=False,
-                    encoding='utf-8',
-                ).stdout
+            proc = subprocess.run(
+                ['nft', '--json', *cmd],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                encoding='utf-8',
+                timeout=30,
             )
-        except (OSError, ValueError):
+            if proc.returncode != 0:
+                return None
+            data = json.loads(proc.stdout)
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            return None
+        if not isinstance(data, dict):
+            return None
+        items = data.get('nftables', [])
+        return items if isinstance(items, list) else None
+
+    def _collect_sets(self):
+        """Yield set element count metric."""
+        items = self._run_nft(['list', 'sets', 'table', 'inet', 'foomuuri'])
+        if items is None:
             return
 
         # Set size - merge IPv4 and IPv6 to single value
         sets = Counter()
-        for item in nftdata.get('nftables', {}):
-            if 'set' in item:
-                name = item['set']['name'][:-2]  # Without "_4"
-                if self._set_include.search(
-                    name
-                ) and not self._set_exclude.search(name):
-                    sets.update({name: len(item['set'].get('elem', []))})
+        for item in items:
+            info = item.get('set') if isinstance(item, dict) else None
+            if not isinstance(info, dict) or 'name' not in info:
+                continue
+            raw_name = info['name']
+            name = (
+                raw_name[:-2] if raw_name.endswith(('_4', '_6')) else raw_name
+            )
+            if self._set_include.search(name) and not self._set_exclude.search(
+                name
+            ):
+                elems = info.get('elem', [])
+                sets.update(
+                    {name: len(elems) if isinstance(elems, list) else 0}
+                )
 
         g = GaugeMetricFamily(
             'foomuuri_set_elements',
@@ -118,18 +159,30 @@ class RulesetCollector(Collector):
             g.add_metric([name], value)
         yield g
 
-        # Named counters
+    def _collect_counters(self):
+        """Yield named counter byte and packet metrics."""
+        items = self._run_nft(
+            ['list', 'counters', 'table', 'inet', 'foomuuri']
+        )
+        if items is None:
+            return
+
         counters = {}
-        for item in nftdata.get('nftables', {}):
-            if 'counter' in item:
-                name = item['counter']['name']
-                if self._counter_include.search(
-                    name
-                ) and not self._counter_exclude.search(name):
-                    counters[name] = {
-                        'bytes': item['counter']['bytes'],
-                        'packets': item['counter']['packets'],
-                    }
+        for item in items:
+            info = item.get('counter') if isinstance(item, dict) else None
+            if (
+                not isinstance(info, dict)
+                or not {'name', 'bytes', 'packets'} <= info.keys()
+            ):
+                continue
+            name = info['name']
+            if self._counter_include.search(
+                name
+            ) and not self._counter_exclude.search(name):
+                counters[name] = {
+                    'bytes': info['bytes'],
+                    'packets': info['packets'],
+                }
 
         g = CounterMetricFamily(
             'foomuuri_counter_bytes_total',
@@ -148,6 +201,11 @@ class RulesetCollector(Collector):
         for name, value in counters.items():
             g.add_metric([name], value['packets'])
         yield g
+
+    def collect(self):
+        """Return ruleset metrics."""
+        yield from self._collect_sets()
+        yield from self._collect_counters()
 
 
 def main():
@@ -198,7 +256,7 @@ def main():
     parser.add_argument(
         '--set-exclude',
         metavar='REGEXP',
-        default='$^',  # default nothing
+        default='^_',  # default exclude internal sets
         help='set names to be excluded from ruleset size statistics',
     )
     parser.add_argument(

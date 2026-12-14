@@ -53,7 +53,7 @@ to Prometheus.
 : Set names to be included in ruleset size statistics. (default: `.`)
 
 **\--set-exclude REGEXP**
-: Set names to be excluded from ruleset size statistics. (default: `$^`)
+: Set names to be excluded from ruleset size statistics. (default: `^_`)
 
 **\--counter-include REGEXP**
 : Counter names to be included in ruleset traffic statistics. (default: `.`)

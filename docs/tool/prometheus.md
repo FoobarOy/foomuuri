@@ -33,7 +33,8 @@ variable in `/etc/default/prometheus-foomuuri-exporter`.
 * `--statistics-file FILENAME`: path to Foomuuri Monitor's statistics file
   (default: `/var/lib/foomuuri/monitor.statistics`)
 * `--set-include REGEXP`: include matching set names (default: `.`)
-* `--set-exclude REGEXP`: exclude matching set names (default: `$^`)
+* `--set-exclude REGEXP`: exclude matching set names (default: `^_`,
+  excluding internal sets)
 * `--counter-include REGEXP`: include matching named counters (default: `.`)
 * `--counter-exclude REGEXP`: exclude matching named counters (default: `$^`)
 
@@ -53,7 +54,7 @@ Read from Foomuuri Monitor's statistics file:
 
 ### Ruleset Metrics
 
-Read from `nft --json list table inet foomuuri`:
+Read from `nft --json list sets` and `list counters` in `inet foomuuri`:
 
 * `foomuuri_set_elements{name}` (gauge): combined number of IPv4 and IPv6
   elements in each set
