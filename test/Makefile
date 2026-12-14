@@ -3,7 +3,7 @@
 SUBDIRS	?= $(sort $(wildcard ??-*))
 SOURCE	?= ../src/foomuuri ../src/tests/ ../prometheus/prometheus-foomuuri-exporter
 
-.PHONY: all lint test clean distclean $(SUBDIRS)
+.PHONY: all lint test unittest clean distclean $(SUBDIRS)
 
 ifdef COVERAGE
 export RUN	= unshare --map-root-user --net coverage run --append --data-file=$(CURDIR)/../.coverage
@@ -19,8 +19,12 @@ lint:
 	ty check --python-version=3.12 --ignore=import-not-found $(SOURCE)
 	pylint $(SOURCE)
 
-test: $(SUBDIRS)
+unittest:
 	cd ../ ; $(RUN) -m unittest
+
+test:
+	$(MAKE) unittest
+	$(MAKE) $(SUBDIRS)
 
 clean distclean:
 	rm -f */*.fw
