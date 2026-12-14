@@ -1,12 +1,15 @@
 [Unit]
 Description=Prometheus exporter for Foomuuri metrics
+Documentation=https://foomuuri.foobar.fi/latest/tool/prometheus/
 After=foomuuri-monitor.service
 After=network-online.target
 
 [Service]
 Environment=OPTIONS=
-EnvironmentFile=/etc/default/prometheus-foomuuri-exporter
+EnvironmentFile=-/etc/default/prometheus-foomuuri-exporter
 User=root
+ProtectSystem=strict
+ProtectHome=yes
 Restart=on-failure
 ExecStart=prometheus-foomuuri-exporter $OPTIONS
 

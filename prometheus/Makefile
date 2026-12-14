@@ -19,11 +19,14 @@ SETTINGS_LOCATION	?= /etc/default
 
 install:
 	mkdir -p $(DESTDIR)$(EXPORTER_DIR)/
-	cp prometheus-foomuuri-exporter $(DESTDIR)$(EXPORTER_DIR)/$(EXPORTER_NAME)
+	install -m 0755 prometheus-foomuuri-exporter $(DESTDIR)$(EXPORTER_DIR)/$(EXPORTER_NAME)
 	mkdir -p $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
-	cat prometheus-foomuuri-exporter.service | sed s/prometheus-foomuuri-exporter/$(EXPORTER_NAME)/g > $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/$(EXPORTER_NAME).service
+	sed -e 's@prometheus-foomuuri-exporter@$(EXPORTER_NAME)@g' \
+	    -e 's@/etc/default/@$(SETTINGS_LOCATION)/@' \
+	    prometheus-foomuuri-exporter.service > $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/$(EXPORTER_NAME).service
+	chmod 0644 $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/$(EXPORTER_NAME).service
 	mkdir -p $(DESTDIR)$(SETTINGS_LOCATION)/
-	cp prometheus-foomuuri-exporter.default $(DESTDIR)$(SETTINGS_LOCATION)/$(EXPORTER_NAME)
+	install -m 0644 prometheus-foomuuri-exporter.default $(DESTDIR)$(SETTINGS_LOCATION)/$(EXPORTER_NAME)
 
 # Install current source to local system's root
 
