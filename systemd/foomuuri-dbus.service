@@ -13,4 +13,6 @@ BindsTo=dbus.service
 Type=notify
 ExecStart=foomuuri dbus
 ExecReload=kill -HUP $MAINPID
+Restart=on-failure
 ProtectSystem=full
+ProtectHome=yes
