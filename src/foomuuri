@@ -6211,17 +6211,6 @@ def command_try_reload() -> int:
     return apply_final() + 2  # Always return error
 
 
-def seconds_to_human(seconds: int) -> str:
-    """Convert seconds int to human readable "19 days, 18:37" format."""
-    day = seconds // 86400
-    hour = (seconds // 3600) % 24
-    minute = (seconds // 60) % 60
-    second = seconds % 60
-    if day:
-        return f'{day} days, {hour:02d}:{minute:02d}:{second:02d}'
-    return f'{hour:02d}:{minute:02d}:{second:02d}'
-
-
 def monitor_state_command(
     targets: dict, groups: dict, cfg: dict, grouptarget: str, name: str
 ) -> None:
@@ -6235,7 +6224,7 @@ def monitor_state_command(
     history = None
     if prev is not None:
         seconds = int(now - prev + 0.5)
-        extra = f'previous change was {seconds_to_human(seconds)} ago'
+        extra = f'previous change was {seconds_to_duration(seconds)} ago'
         if grouptarget == 'target':
             cons = 0
             for item in reversed(cfg['history']):
@@ -6311,7 +6300,7 @@ def monitor_down_interval(
         return
     cfg['last_down_interval'] = now
     seconds = int(now - cfg['state_time'] + 0.5)
-    extra = f'previous change was {seconds_to_human(seconds)} ago'
+    extra = f'previous change was {seconds_to_duration(seconds)} ago'
     verbose(f'{grouptarget} {name} is still down, {extra}', 0)
     monitor_run_command(
         targets, groups, cfg, grouptarget, name, 'down_interval', extra, None

@@ -282,7 +282,7 @@ class TestMonitorMonotonicTimers(unittest.TestCase):
             self.assertLessEqual(cfg['state_time'], after)
             self.assertEqual(cfg['last_down_interval'], cfg['state_time'])
             self.assertIn(
-                'previous change was 00:00:10 ago',
+                'previous change was 10s ago',
                 mock_verbose.call_args_list[0].args[0],
             )
             self.assertEqual(mock_run.call_count, 1)
