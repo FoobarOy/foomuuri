@@ -6576,49 +6576,66 @@ def monitor_terminate_targets(targets: dict) -> None:
             cfg['proc'] = None
 
 
+def parse_monitor_section(
+    lines: list[tuple[str, list[str]]],
+    defaults: dict[str, list[str] | int],
+    *,
+    zero_ok: set[str] | None = None,
+) -> tuple[dict[str, typing.Any], str]:
+    """Parse target{} or group{} lines against typed default values."""
+    cfg: dict[str, typing.Any] = {
+        key: list(val) if isinstance(val, list) else val
+        for key, val in defaults.items()
+    }
+    fileline = ''
+    for fileline, line in lines:
+        key = line[0]
+        if key not in cfg:
+            fail(f'{fileline}Unknown keyword: {" ".join(line)}')
+        if isinstance(cfg[key], list):
+            cfg[key] = line[1:]
+        else:
+            try:
+                value = int(' '.join(line[1:]))
+            except ValueError:
+                value = -1
+            min_value = 0 if zero_ok and key in zero_ok else 1
+            if value < min_value:
+                fail(f'{fileline}Invalid value: {" ".join(line)}')
+            cfg[key] = value
+    return cfg, fileline
+
+
 def parse_config_targets(config: dict) -> dict:
     """Parse "target foo { ... }" entries from config."""
+    defaults: dict[str, list[str] | int] = {
+        'command': [],
+        'command_up': [],
+        'command_down': [],
+        'command_down_interval': [],
+        'consecutive_up': 20,  # last n were UP        => UP
+        'consecutive_down': 10,  # last n were DOWN      => DOWN
+        'history_up': 80,  # count of UPs => n     => UP
+        'history_down': 30,  # count of DOWNs >= n   => DOWN
+        'history_size': 100,
+        'statistics_size': 300,  # Keep last 300 results
+        'statistics_interval': 60,  # Write it once a minute
+        'down_interval': 600,  # How often to run command_down_interval
+        # Internal items, don't set in config:
+        # 'state': True,         # Up or down
+        # 'state_time': monotonic(),  # Timestamp for last state change
+        # 'last_down_interval': monotonic(),  # Still down timestamp
+        # 'history': [True] * history_size,
+        # 'proc': Popen()
+        # 'proc_restart': 0,     # Start immediately
+        # 'time': [],            # Statistics
+    }
     targets = {}
-    names = [item for item in config if item.startswith('target ')]
-    for name in names:
-        name = name[7:]
-        cfg = targets[name] = {
-            'command': [],
-            'command_up': [],
-            'command_down': [],
-            'command_down_interval': [],
-            'consecutive_up': 20,  # last n were UP        => UP
-            'consecutive_down': 10,  # last n were DOWN      => DOWN
-            'history_up': 80,  # count of UPs => n     => UP
-            'history_down': 30,  # count of DOWNs >= n   => DOWN
-            'history_size': 100,
-            'statistics_size': 300,  # Keep last 300 results
-            'statistics_interval': 60,  # Write it once a minute
-            'down_interval': 600,  # How often to run command_down_interval
-            # Internal items, don't set in config:
-            # 'state': True,         # Up or down
-            # 'state_time': monotonic(),  # Timestamp for last state change
-            # 'last_down_interval': monotonic(),  # Still down timestamp
-            # 'history': [True] * history_size,
-            # 'proc': Popen()
-            # 'proc_restart': 0,     # Start immediately
-            # 'time': [],            # Statistics
-        }
-        fileline = ''
-        for fileline, line in config.pop(f'target {name}'):
-            if line[0] not in cfg:
-                fail(f'{fileline}Unknown keyword: {" ".join(line)}')
-            if isinstance(cfg[line[0]], list):
-                cfg[line[0]] = line[1:]
-            else:
-                try:
-                    value = int(' '.join(line[1:]))
-                except ValueError:
-                    value = -1
-                min_value = 0 if line[0] == 'statistics_interval' else 1
-                if value < min_value:
-                    fail(f'{fileline}Invalid value: {" ".join(line)}')
-                cfg[line[0]] = value
+    for section in [item for item in config if item.startswith('target ')]:
+        name = section[7:]
+        cfg, fileline = parse_monitor_section(
+            config.pop(section), defaults, zero_ok={'statistics_interval'}
+        )
 
         # Verify section
         if not cfg['command']:
@@ -6629,19 +6646,12 @@ def parse_config_targets(config: dict) -> dict:
             'history_up',
             'history_down',
         ):
-            if (
-                cfg[key]  # ty: ignore[unsupported-operator]
-                > cfg['history_size']
-            ):
+            if cfg[key] > cfg['history_size']:
                 fail(
                     f'{fileline}{key} is larger than history_size in '
                     f'"target {name}": {cfg[key]} > {cfg["history_size"]}'
                 )
-        if (
-            cfg['history_size']  # ty: ignore[unsupported-operator]
-            - cfg['history_up']
-            >= cfg['history_down']
-        ):
+        if cfg['history_size'] - cfg['history_up'] >= cfg['history_down']:
             warning(
                 f'{fileline}Possible up-down loop in '
                 f'"target {name}": history_size {cfg["history_size"]} - '
@@ -6652,45 +6662,32 @@ def parse_config_targets(config: dict) -> dict:
         # Internal items
         cfg['proc_restart'] = 0  # Start immediately
         cfg['time'] = []  # Statistics
+        targets[name] = cfg
 
     return targets
 
 
 def parse_config_groups(config: dict, targets: dict) -> dict:
     """Parse "group foo { ... }" entries from config."""
+    defaults: dict[str, list[str] | int] = {
+        'target': [],
+        'command_up': [],
+        'command_down': [],
+        'command_down_interval': [],
+        'down_interval': 600,  # How often to run command_down_interval
+    }
     groups = {}
-    names = [item for item in config if item.startswith('group ')]
-    for name in names:
-        name = name[6:]
-        cfg = groups[name] = {
-            'target': [],
-            'command_up': [],
-            'command_down': [],
-            'command_down_interval': [],
-            'down_interval': 600,  # How often to run command_down_interval
-        }
-        fileline = ''
-        for fileline, line in config.pop(f'group {name}'):
-            if line[0] not in cfg:
-                fail(f'{fileline}Unknown keyword: {" ".join(line)}')
-            if isinstance(cfg[line[0]], list):
-                cfg[line[0]] = line[1:]
-            else:
-                try:
-                    value = int(' '.join(line[1:]))
-                except ValueError:
-                    value = -1
-                if value < 1:
-                    fail(f'{fileline}Invalid value: {" ".join(line)}')
-                cfg[line[0]] = value
+    for section in [item for item in config if item.startswith('group ')]:
+        name = section[6:]
+        cfg, fileline = parse_monitor_section(config.pop(section), defaults)
 
         # Verify section
-        target = cfg.get('target')
-        if not target:
+        if not cfg['target']:
             fail(f'{fileline}Missing "target" keyword in "group {name}"')
-        for item in target:  # ty: ignore[not-iterable]
+        for item in cfg['target']:
             if item not in targets:
                 fail(f'{fileline}Undefined target "{item}" in "group {name}"')
+        groups[name] = cfg
 
     return groups
 
