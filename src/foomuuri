@@ -3140,97 +3140,106 @@ def output_zone(
     out('}')
 
 
+def output_vmap(
+    name: str,
+    map_type: str,
+    has_wildcard: bool,
+    elements: collections.abc.Iterable[str],
+) -> None:
+    """Output a single nftables interface verdict map."""
+    out(f'map {name} {{')
+    out(f'type {map_type} : verdict')
+    if has_wildcard:
+        out('flags interval')
+    out('elements = {')
+    for element in elements:
+        out(element)
+    out('}')
+    out('}')
+
+
 def output_zone_vmaps(zones: Zones, rules: ZonePairRules) -> None:
     """Output interface verdict maps to jump to correct zone-zone."""
-    # pylint: disable=too-many-branches
-    # pylint: disable=too-many-statements
-
     # Vmap must have interval-flag if there is wildcard-interface ("eth*").
     localhost = CONFIG.localhost_zone
     has_wildcard = any(
         '*' in interface for value in zones.values() for interface in value
     )
+    zone_ifaces = [
+        (zone, interface)
+        for zone, value in zones.items()
+        for interface in value
+    ]
 
     # Incoming zones
-    out('map input_zones {')
-    out('type ifname : verdict')
-    if has_wildcard:
-        out('flags interval')
-    out('elements = {')
-    out('"lo" : accept,')
-    for zone, value in zones.items():
-        for interface in value:
-            out(f'"{interface}" : jump {zone}-{localhost},')
-    out('}')
-    out('}')
+    output_vmap(
+        'input_zones',
+        'ifname',
+        has_wildcard,
+        ['"lo" : accept,']
+        + [
+            f'"{interface}" : jump {zone}-{localhost},'
+            for zone, interface in zone_ifaces
+        ],
+    )
 
-    # Outgoing zones
-    out('map output_zones {')
-    out('type ifname : verdict')
-    if has_wildcard:
-        out('flags interval')
-    out('elements = {')
-    if len(rules[localhost, localhost]) > 1:  # Jump to lo-lo if it has rules
-        out(f'"lo" : jump {localhost}-{localhost},')
-    else:
-        out('"lo" : accept,')
-    for zone, value in zones.items():
-        for interface in value:
-            out(f'"{interface}" : jump {localhost}-{zone},')
-    out('}')
-    out('}')
+    # Outgoing zones (jump to lo-lo if it has rules)
+    lo_verdict = (
+        f'jump {localhost}-{localhost}'
+        if len(rules[localhost, localhost]) > 1
+        else 'accept'
+    )
+    output_vmap(
+        'output_zones',
+        'ifname',
+        has_wildcard,
+        [f'"lo" : {lo_verdict},']
+        + [
+            f'"{interface}" : jump {localhost}-{zone},'
+            for zone, interface in zone_ifaces
+        ],
+    )
 
     # Forwarding zones
-    out('map forward_zones {')
-    out('type ifname . ifname : verdict')
-    if has_wildcard:
-        out('flags interval')
-    out('elements = {')
-    out('"lo" . "lo" : accept,')
-    for szone, svalue in zones.items():
-        for dzone, dvalue in zones.items():
-            for sinterface in svalue:
-                for dinterface in dvalue:
-                    out(
-                        f'"{sinterface}" . "{dinterface}" : '
-                        f'jump {szone}-{dzone},'
-                    )
-    out('}')
-    out('}')
+    output_vmap(
+        'forward_zones',
+        'ifname . ifname',
+        has_wildcard,
+        ['"lo" . "lo" : accept,']
+        + [
+            f'"{sinterface}" . "{dinterface}" : jump {szone}-{dzone},'
+            for szone, svalue in zones.items()
+            for dzone, dvalue in zones.items()
+            for sinterface in svalue
+            for dinterface in dvalue
+        ],
+    )
 
     # Forward with catch all interface
-    if INTERNAL.catch_all_interface_zone:
+    if catchall := INTERNAL.catch_all_interface_zone:
         # From eth0 to *
-        out('map forward_catchall_input_zones {')
-        out('type ifname : verdict')
-        if has_wildcard:
-            out('flags interval')
-        out('elements = {')
-        out('"lo" : accept,')
-        for zone, value in zones.items():
-            for interface in value:
-                out(
-                    f'"{interface}" : jump '
-                    f'{zone}-{INTERNAL.catch_all_interface_zone},'
-                )
-        out('}')
-        out('}')
+        output_vmap(
+            'forward_catchall_input_zones',
+            'ifname',
+            has_wildcard,
+            ['"lo" : accept,']
+            + [
+                f'"{interface}" : jump {zone}-{catchall},'
+                for zone, interface in zone_ifaces
+            ],
+        )
 
         # From * to eth0
-        out('map forward_catchall_output_zones {')
-        out('type ifname : verdict')
-        if has_wildcard:
-            out('flags interval')
-        out('elements = {')
-        out('"lo" : accept,')
-        for zone, value in zones.items():
-            for interface in value:
-                out(
-                    f'"{interface}" : jump '
-                    f'{INTERNAL.catch_all_interface_zone}-{zone},'
-                )
-        out('}')
-        out('}')
+        output_vmap(
+            'forward_catchall_output_zones',
+            'ifname',
+            has_wildcard,
+            ['"lo" : accept,']
+            + [
+                f'"{interface}" : jump {catchall}-{zone},'
+                for zone, interface in zone_ifaces
+            ],
+        )
 
 
 def output_zone2zone_rules(rules: ZonePairRules, zonemap: RuleList) -> None:
