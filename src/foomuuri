@@ -4240,8 +4240,6 @@ if HAVE_DBUS:
                 raise FoomuuriDbusException(f'Zone "{new_zone}" is unknown')
             if interface == 'lo':
                 # Interface "lo" must stay in "localhost" zone.
-                # Other interfaces can be added to "localhost" only if
-                # "localhost-localhost" section is defined.
                 if new_zone != CONFIG.localhost_zone:
                     warning(
                         f'Can\'t change interface "lo" to zone "{new_zone}"'
@@ -4250,6 +4248,13 @@ if HAVE_DBUS:
                         f'Can\'t change interface "lo" to zone "{new_zone}"'
                     )
                 return '', ''
+            if new_zone == CONFIG.localhost_zone:
+                warning(
+                    f'Can\'t add interface "{interface}" to zone "{new_zone}"'
+                )
+                raise FoomuuriDbusException(
+                    f'Can\'t add interface "{interface}" to zone "{new_zone}"'
+                )
             if interface == '*':
                 warning('Can\'t modify catch all interface "*"')
                 raise FoomuuriDbusException(

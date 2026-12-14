@@ -142,3 +142,32 @@ class TestDbusAsyncPolkit(unittest.TestCase):
             self.assertIsInstance(
                 e1.call_args.args[0], foomuuri.FoomuuriDbusException
             )
+
+    def test_change_interface_zone_rejects_non_lo_in_localhost(self):
+        """Non-lo interfaces cannot be added to localhost; lo stays there."""
+        svc = self._make_service(foomuuri.DbusFoomuuri)
+
+        # lo -> localhost is a no-op
+        self.assertEqual(
+            svc.change_interface_zone('lo', 'localhost'), ('', '')
+        )
+
+        # lo -> public is rejected
+        with (
+            mock.patch('foomuuri.warning') as mock_warn,
+            self.assertRaises(foomuuri.FoomuuriDbusException),
+        ):
+            svc.change_interface_zone('lo', 'public')
+        mock_warn.assert_called_once()
+
+        # eth0 -> localhost is rejected without touching nft
+        with (
+            mock.patch('foomuuri.warning') as mock_warn,
+            mock.patch('foomuuri.parse_active_interface_zone') as mock_parse,
+            self.assertRaises(foomuuri.FoomuuriDbusException),
+        ):
+            svc.change_interface_zone('eth0', 'localhost')
+        mock_parse.assert_not_called()
+        mock_warn.assert_called_once_with(
+            'Can\'t add interface "eth0" to zone "localhost"'
+        )
