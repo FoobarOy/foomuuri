@@ -6,7 +6,7 @@ import contextlib
 import unittest
 import unittest.mock
 
-from foomuuri import read_config
+from foomuuri import read_config, shell_expansion
 
 
 class TestReadConfig(unittest.TestCase):
@@ -494,3 +494,70 @@ class TestReadConfig(unittest.TestCase):
                     f"File {config_file} line 1: Can't parse line: "
                     'No closing quotation'
                 )
+
+
+class TestShellExpansion(unittest.TestCase):
+    """Test shell_expansion() comment handling and non-recursive expansion."""
+
+    def test_ignores_commented_shell_expansions(self):
+        """Full-line and inline # comments are not executed."""
+        text = (
+            '# $(shell bad1)\n'
+            '  # $(shell bad2)\n'
+            'ssh  # $(shell bad3)\n'
+            'tcp $(shell good) accept  # $(shell bad4)'
+        )
+        with unittest.mock.patch(
+            'foomuuri.run_program_shell', return_value='22'
+        ) as mock_run:
+            result = shell_expansion(text, 'File f: ')
+        mock_run.assert_called_once_with('good', 'File f: ')
+        self.assertEqual(
+            result,
+            '# $(shell bad1)\n'
+            '  # $(shell bad2)\n'
+            'ssh  # $(shell bad3)\n'
+            'tcp 22 accept  # $(shell bad4)',
+        )
+
+    def test_hash_inside_quotes_or_shell_command_is_not_comment(self):
+        """Hashes inside quotes or $(shell ...) do not terminate expansion."""
+        text = (
+            'log "prefix #1" $(shell cmd1)\n'
+            "tcp $(shell sed 's/#.*//' file) $(shell cmd2)"
+        )
+        with unittest.mock.patch(
+            'foomuuri.run_program_shell', side_effect=['ok1', '80', 'accept']
+        ) as mock_run:
+            result = shell_expansion(text, 'File f: ')
+        self.assertEqual(
+            mock_run.call_args_list,
+            [
+                unittest.mock.call('cmd1', 'File f: '),
+                unittest.mock.call("sed 's/#.*//' file", 'File f: '),
+                unittest.mock.call('cmd2', 'File f: '),
+            ],
+        )
+        self.assertEqual(result, 'log "prefix #1" ok1\ntcp 80 accept')
+
+    def test_does_not_reexpand_command_output(self):
+        """Output containing $(shell ...) is not executed recursively."""
+        with unittest.mock.patch(
+            'foomuuri.run_program_shell', return_value='$(shell pwned)'
+        ) as mock_run:
+            result = shell_expansion('tcp $(shell outer) accept', 'File f: ')
+        mock_run.assert_called_once_with('outer', 'File f: ')
+        self.assertEqual(result, 'tcp $(shell pwned) accept')
+
+    def test_missing_closing_parenthesis_fails(self):
+        """Missing closing ')' calls fail()."""
+        with (
+            unittest.mock.patch(
+                'foomuuri.fail', side_effect=SystemExit
+            ) as mock_fail,
+            self.assertRaises(SystemExit),
+        ):
+            shell_expansion('tcp $(shell echo 22', 'File f: ')
+        mock_fail.assert_called_once_with(
+            'File f: "$(shell" without ")" in command: echo 22'
+        )

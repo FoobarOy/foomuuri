@@ -982,19 +982,62 @@ def unlink_pid_file(pid_file: pathlib.PosixPath | None) -> None:
             pid_file.unlink(missing_ok=True)
 
 
+def _expand_shell_line(line: str, fileline: str) -> str:
+    """Expand $(shell command) occurrences on a single line.
+
+    Ignores $(shell ...) inside # comments and does not re-expand output.
+    """
+    if '$(shell ' not in line:
+        return line
+
+    out_parts: list[str] = []
+    quote: str | None = None
+    pos = 0
+    length = len(line)
+    while pos < length:
+        char = line[pos]
+        if quote is None:
+            if char == '#':
+                out_parts.append(line[pos:])
+                break
+            if char in {'"', "'"}:
+                quote = char
+                out_parts.append(char)
+                pos += 1
+                continue
+        elif char == quote:
+            quote = None
+            out_parts.append(char)
+            pos += 1
+            continue
+
+        if line.startswith('$(shell ', pos):
+            end = line.find(')', pos + 8)
+            if end == -1:
+                fail(
+                    f'{fileline}"$(shell" without ")" in command: '
+                    f'{line[pos + 8 :]}'
+                )
+            shell = line[pos + 8 : end]
+            out_parts.append(run_program_shell(shell, fileline))
+            pos = end + 1
+            continue
+
+        out_parts.append(char)
+        pos += 1
+    return ''.join(out_parts)
+
+
 def shell_expansion(content: str, fileline: str) -> str:
     """Expand $(shell command) in configuration file.
 
     This is the first expansion done. Failure in command is fatal.
     """
-    while '$(shell ' in content:
-        prefix, postfix = content.split('$(shell ', 1)
-        if ')' not in postfix:
-            postfix = postfix.splitlines()[0]
-            fail(f'{fileline}"$(shell" without ")" in command: {postfix}')
-        shell, postfix = postfix.split(')', 1)
-        content = f'{prefix}{run_program_shell(shell, fileline)}{postfix}'
-    return content
+    if '$(shell ' not in content:
+        return content
+    return '\n'.join(
+        _expand_shell_line(line, fileline) for line in content.splitlines()
+    )
 
 
 def find_config_files(
