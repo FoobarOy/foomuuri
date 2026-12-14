@@ -27,6 +27,7 @@ import socket
 import subprocess
 import sys
 import syslog
+import tempfile
 import time
 import types
 import typing
@@ -3690,16 +3691,30 @@ def save_file(
         text = json.dumps(lines, separators=(',', ':'))
     else:
         text = '\n'.join(lines) + '\n'
-    tmpfile = filename.with_suffix(f'{filename.suffix}.{os.getpid()}')
+    tmpfile: pathlib.PosixPath | None = None
     try:
-        tmpfile.unlink(missing_ok=True)
-        tmpfile.write_text(text, 'utf-8')
-        tmpfile.chmod(0o600)
-        tmpfile.rename(filename)
+        with tempfile.NamedTemporaryFile(
+            mode='w',
+            encoding='utf-8',
+            dir=filename.parent,
+            prefix=f'.{filename.name}.',
+            delete=False,
+        ) as handle:
+            tmpfile = pathlib.PosixPath(handle.name)
+            handle.write(text)
+        tmpfile.replace(filename)
     except PermissionError as error:
+        if tmpfile:
+            tmpfile.unlink(missing_ok=True)
         fail(f"File {filename}: Can't write: {error}")
     except FileNotFoundError as error:
+        if tmpfile:
+            tmpfile.unlink(missing_ok=True)
         warning(f"File {filename}: Can't write: {error}")
+    except OSError:
+        if tmpfile:
+            tmpfile.unlink(missing_ok=True)
+        raise
 
 
 def env_cleanup(text: str) -> str:
