@@ -1110,15 +1110,106 @@ def _validate_section_format(
     return section_id
 
 
+def _parse_config_tokens(
+    section_id: str | None,
+    tokens: list[str],
+    fileline: str,
+    config: dict[str, typing.Any],
+    section_line: dict[str, str],
+) -> str | None:
+    """Process one tokenized config line and return updated section_id."""
+    # "}" is end of section
+    if len(tokens) == 1 and tokens[0] == '}':
+        if not section_id:
+            fail(f'{fileline}Extra "}}"')
+        return None
+
+    # Section start:
+    # - "foo [parameters] {"
+    # Or complete inline section:
+    # - "bar [parameters] { baz }"
+    if '{' in tokens and (open_idx := tokens.index('{')) >= 1:
+        section_id = _validate_section_format(section_id, tokens, fileline)
+        if section_id not in config:
+            config[section_id] = []
+            section_line[section_id] = fileline
+        if tokens[-1] == '}':  # inline section
+            if inline_content := tokens[open_idx + 1 : -1]:
+                config[section_id].append((fileline, inline_content))
+            return None
+        return section_id
+
+    # "foo" which is not inside section
+    if not section_id:
+        fail(f'{fileline}Unknown line: {" ".join(tokens)}')
+        return None
+
+    # "foo" inside section
+    config[section_id].append((fileline, tokens))
+    return section_id
+
+
+def _read_config_file(
+    filename: pathlib.PosixPath,
+    wordchars: str,
+    config: dict[str, typing.Any],
+    section_line: dict[str, str],
+) -> None:
+    """Read and parse a single configuration file into config."""
+    try:
+        content = filename.read_text(encoding='utf-8')
+    except PermissionError as error:
+        fail(f"File {filename}: Can't read: {error}")
+
+    # Expand $(shell in configuration file. Do this for whole file instead
+    # of single line so that command can return multiple lines.
+    content = shell_expansion(content, f'File {filename}: ')
+
+    # Parse single config file content
+    section_id: str | None = None  # Current section id (name + parameters)
+    continuation = ''
+    for linenumber, line in enumerate(content.splitlines()):
+        if line == '# foomuuri: not-conf':
+            break  # sysctl's 50-foomuuri.conf is not my config, undoc
+
+        # Combine lines if there is \ at end of line
+        if line.endswith('\\'):
+            continuation += line[:-1] + ' '
+            continue
+        line = continuation + line
+        continuation = ''
+
+        # Parse single line to list of words. Keep " as is, it can be
+        # used to avoid macro expansion.
+        fileline = f'File {filename} line {linenumber + 1}: '
+        try:
+            lexer = shlex.shlex(line)
+            lexer.wordchars = wordchars
+            tokens = list(lexer)
+        except ValueError as error:
+            fail(f"{fileline}Can't parse line: {error}")
+        if not tokens:
+            continue
+
+        section_id = _parse_config_tokens(
+            section_id, tokens, fileline, config, section_line
+        )
+
+    # End of file checks
+    if continuation:
+        fail(f'File {filename}: Continuation "\\" at end of file')
+    if section_id:
+        fail(
+            f'File {filename}: Section "{section_id}" is missing "}}" at '
+            f'end of file'
+        )
+
+
 def read_config(require_etc_config: bool) -> dict:
     """Read all config files to config dict: section -> lines[].
 
     Files are read in alphabetical order, ignoring backup and hidden files.
     """
-    # pylint: disable=too-many-branches
-    # pylint: disable=too-many-locals
-    # pylint: disable=too-many-statements
-
     # Find all config files
     share_config = find_config_files(CONFIG.share_dir, '*.conf')
     etc_config = find_config_files(CONFIG.etc_dir, '*.conf')
@@ -1139,81 +1230,10 @@ def read_config(require_etc_config: bool) -> dict:
     )
 
     # Read all config files
-    config = {}  # Final config dict
-    section_line = {}  # section_id -> filename_line for error messages
-    section_id = None  # Current section id (name + parameters)
+    config: dict[str, typing.Any] = {}  # Final config dict
+    section_line: dict[str, str] = {}  # section_id -> filename_line
     for filename in share_config + etc_config:
-        try:
-            content = filename.read_text(encoding='utf-8')
-        except PermissionError as error:
-            fail(f"File {filename}: Can't read: {error}")
-
-        # Expand $(shell in configuration file. Do this for whole file instead
-        # of single line so that command can return multiple lines.
-        content = shell_expansion(content, f'File {filename}: ')
-
-        # Parse single config file content
-        continuation = ''
-        for linenumber, line in enumerate(content.splitlines()):
-            if line == '# foomuuri: not-conf':
-                break  # sysctl's 50-foomuuri.conf is not my config, undoc
-
-            # Combine lines if there is \ at end of line
-            if line.endswith('\\'):
-                continuation += line[:-1] + ' '
-                continue
-            line = continuation + line
-            continuation = ''
-
-            # Parse single line to list of words. Keep " as is, it can be
-            # used to avoid macro expansion.
-            fileline = f'File {filename} line {linenumber + 1}: '
-            try:
-                lexer = shlex.shlex(line)
-                lexer.wordchars = wordchars
-                tokens = list(lexer)
-            except ValueError as error:
-                fail(f"{fileline}Can't parse line: {error}")
-            if not tokens:
-                continue
-
-            # "}" is end of section
-            if len(tokens) == 1 and tokens[0] == '}':
-                if not section_id:
-                    fail(f'{fileline}Extra "}}"')
-                section_id = None
-            # Section start:
-            # - "foo [parameters] {"
-            # Or complete inline section:
-            # - "bar [parameters] { baz }"
-            elif '{' in tokens and (open_idx := tokens.index('{')) >= 1:
-                section_id = _validate_section_format(
-                    section_id, tokens, fileline
-                )
-
-                if section_id not in config:
-                    config[section_id] = []
-                    section_line[section_id] = fileline
-
-                if tokens[-1] == '}':  # inline section
-                    if inline_content := tokens[open_idx + 1 : -1]:
-                        config[section_id].append((fileline, inline_content))  # ty: ignore
-                    section_id = None
-            # "foo" which is not inside section
-            elif not section_id:
-                fail(f'{fileline}Unknown line: {" ".join(tokens)}')
-            # "foo" inside section
-            else:
-                config[section_id].append((fileline, tokens))  # ty: ignore
-
-        # End of file checks
-        if continuation:
-            fail(f'File {filename}: Continuation "\\" at end of file')
-        if section_id:
-            fail(
-                f'File {filename}: Section "{section_id}" is missing "}}" at '
-                f'end of file'
-            )
+        _read_config_file(filename, wordchars, config, section_line)
 
     # Include section_id -> filename_line to config for error messages
     config['_section_line'] = section_line
