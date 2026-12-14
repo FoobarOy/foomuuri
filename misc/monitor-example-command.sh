@@ -11,7 +11,7 @@
 
 while true; do
     # Echoed text must be "OK" or "ERROR", everything else is ignored
-    [ "$(curl --silent http://foobar.fi/test/connectivity)" = "OK" ] && echo OK || echo ERROR
+    [ "$(curl --silent --connect-timeout 3 --max-time 5 http://foobar.fi/test/connectivity)" = "OK" ] && echo OK || echo ERROR
 
     # Small wait and repeat
     sleep 5
