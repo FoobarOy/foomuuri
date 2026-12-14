@@ -4948,6 +4948,30 @@ def iterate_set_elements(
                 )
 
 
+def read_iplist_elements(
+    iplist_name: str,
+) -> tuple[str, list[tuple[str, int | None]]] | None:
+    """Validate iplist name and read active nftables set elements."""
+    name = iplist_name.removeprefix('@')
+    if not Validators.str_iplist_name(f'@{name}'):
+        warning(f'Invalid iplist name: @{name}')
+        return None
+    if name.endswith(('_4', '_6')):
+        data4 = nft_json(f'list set inet foomuuri {name}')
+        data6 = None
+    else:
+        data4 = nft_json(f'list set inet foomuuri {name}_4')
+        data6 = nft_json(f'list set inet foomuuri {name}_6')
+    if data4 is None and data6 is None:
+        warning(f'Unknown iplist: @{name}')
+        return None
+    return (
+        f'@{name}',
+        sorted(iterate_set_elements(data4))
+        + sorted(iterate_set_elements(data6)),
+    )
+
+
 def command_iplist_status() -> int:
     """List iplist(s) name and entries count."""
     config = minimal_config()
@@ -4955,29 +4979,12 @@ def command_iplist_status() -> int:
     table = [('Iplist', 'Entries')]
     error = 0
     for iplist_name in INTERNAL.parameters[1:] or sorted(known):
-        iplist_name = iplist_name.removeprefix('@')
-        if not Validators.str_iplist_name(f'@{iplist_name}'):
-            warning(f'Invalid iplist name: @{iplist_name}')
+        loaded = read_iplist_elements(iplist_name)
+        if loaded is None:
             error = 1
             continue
-        if iplist_name.endswith(('_4', '_6')):
-            data4 = nft_json(f'list set inet foomuuri {iplist_name}')
-            data6 = None
-        else:
-            data4 = nft_json(f'list set inet foomuuri {iplist_name}_4')
-            data6 = nft_json(f'list set inet foomuuri {iplist_name}_6')
-        if data4 is None and data6 is None:
-            warning(f'Unknown iplist: @{iplist_name}')
-            error = 1
-            continue
-        count = len(
-            list(
-                itertools.chain(
-                    iterate_set_elements(data4), iterate_set_elements(data6)
-                )
-            )
-        )
-        table.append((f'@{iplist_name}', int_to_human(count)))
+        name, elems = loaded
+        table.append((name, int_to_human(len(elems))))
 
     print_table(data=table, align='<>', header=True)
     return error
@@ -5023,25 +5030,11 @@ def command_iplist_list() -> int:
             iplists.append(arg)
 
     for iplist_name in iplists or sorted(known):
-        iplist_name = iplist_name.removeprefix('@')
-        if not Validators.str_iplist_name(f'@{iplist_name}'):
-            warning(f'Invalid iplist name: @{iplist_name}')
+        loaded = read_iplist_elements(iplist_name)
+        if loaded is None:
             error = 1
             continue
-        if iplist_name.endswith(('_4', '_6')):
-            data4 = nft_json(f'list set inet foomuuri {iplist_name}')
-            data6 = None
-        else:
-            data4 = nft_json(f'list set inet foomuuri {iplist_name}_4')
-            data6 = nft_json(f'list set inet foomuuri {iplist_name}_6')
-        if data4 is None and data6 is None:
-            warning(f'Unknown iplist: @{iplist_name}')
-            error = 1
-            continue
-
-        elems = sorted(iterate_set_elements(data4)) + sorted(
-            iterate_set_elements(data6)
-        )
+        name, elems = loaded
 
         if needles:
             elems = [
@@ -5055,11 +5048,11 @@ def command_iplist_list() -> int:
             needle_matched = needle_matched or bool(elems)
 
         if not elems and not needles:
-            table.append((f'@{iplist_name}', '', ''))
+            table.append((name, '', ''))
         else:
             table.extend(
                 (
-                    f'@{iplist_name}',
+                    name,
                     elem,
                     '-' if timeout is None else seconds_to_duration(timeout),
                 )
