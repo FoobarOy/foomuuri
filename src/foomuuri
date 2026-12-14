@@ -2814,7 +2814,68 @@ def parse_nat_to(rule: Rule, ipv: int) -> str | None:
     return f' {"ip" if ipv == 4 else "ip6"} {to_text} {target}'
 
 
-def rule_matchers(  # ruff: ignore[too-many-locals]
+def rule_matches_context(
+    rule: Rule,
+    ipv: int,
+    cast: str | None,
+    skip_options: bool,
+    skip_icmp: bool,
+) -> bool:
+    """Return False if rule should be skipped in current ipv/cast context."""
+    if cast is not None and rule.cast != cast:
+        return False  # multi/broadcast doesn't match
+    if ipv == 6 and (rule.cast == 'broadcast' or rule.hdrlength):
+        return False  # broadcast and hdrlength are ipv4 only
+    if skip_icmp and rule.protocol in {'icmp', 'icmpv6'}:
+        return False
+    if skip_options and rule.mss:  # Handled in output_options()
+        return False
+    if ipv == 4 and rule.ipv6 and not rule.ipv4:
+        return False
+    return not (ipv == 6 and rule.ipv4 and not rule.ipv6)
+
+
+def rule_extra_matchers(rule: Rule, ipv: int, tproxy: str) -> str:
+    """Format trailing matchers and inline packet actions for a rule."""
+    ip = 'ip' if ipv == 4 else 'ip6'
+    parts = []
+    if rule.priority_match:
+        parts.append(f'meta priority "{rule.priority_match}" ')
+    if rule.length:
+        parts.append(
+            f'{ip} length {single_or_set(rule.length, rule.fileline)} '
+        )
+    if rule.hdrlength:
+        parts.append(
+            f'ip hdrlength {single_or_set(rule.hdrlength, rule.fileline)} '
+        )
+    if rule.dscp:
+        parts.append(f'{ip} dscp {single_or_set(rule.dscp, rule.fileline)} ')
+    if rule.uid:
+        parts.append(
+            f'meta skuid {single_or_set(rule.uid, rule.fileline, quote=True)} '
+        )
+    if rule.gid:
+        parts.append(
+            f'meta skgid {single_or_set(rule.gid, rule.fileline, quote=True)} '
+        )
+    if tproxy:
+        parts.append(tproxy)
+    if rule.mark_set:
+        parts.append(
+            f'meta mark set {mark_set_argument(rule)} ct mark set meta mark '
+        )
+    if rule.priority_set:
+        parts.append(f'meta priority set "{rule.priority_set}" ')
+    for operation in ('add', 'update', 'delete'):
+        value = rule[f'iplist_{operation}']
+        if value and ' ' in value:
+            addr, iplist_name = value.split(' ', 1)
+            parts.append(f'{operation} {iplist_name}_{ipv} {{ {ip} {addr} }} ')
+    return ''.join(parts)
+
+
+def rule_matchers(
     rule: Rule,
     ipv: int,
     *,
@@ -2826,74 +2887,8 @@ def rule_matchers(  # ruff: ignore[too-many-locals]
 
     Return value "None" is "no match, skip rule".
     """
-    # pylint: disable=too-many-branches
-    # pylint: disable=too-many-locals
-    # pylint: disable=too-many-return-statements
-    # pylint: disable=too-many-statements
-    if cast is not None and rule.cast != cast:
-        return None  # multi/broadcast doesn't match
-    if ipv == 6 and rule.cast == 'broadcast':
-        return None  # broadcast is ipv4 only
-    if ipv == 6 and rule.hdrlength:
-        return None  # hdrlength is ipv4 only
-    if skip_icmp and rule.protocol in {'icmp', 'icmpv6'}:
+    if not rule_matches_context(rule, ipv, cast, skip_options, skip_icmp):
         return None
-    if skip_options and rule.mss:  # Handled in output_options()
-        return None
-
-    # IPv4/6 specific rule?
-    if ipv == 4 and rule.ipv6 and not rule.ipv4:
-        return None
-    if ipv == 6 and rule.ipv4 and not rule.ipv6:
-        return None
-
-    # Convert matchers to nft
-    castmeta = ''
-    if cast and rule.cast != 'unicast':
-        castmeta = f'fib daddr type {rule.cast} '
-
-    ipsecmeta = ''
-    if rule.sipsec:
-        ipsecmeta += f'meta ipsec {rule.sipsec} '
-    if rule.dipsec:
-        ipsecmeta += f'rt ipsec {rule.dipsec} '
-
-    ct_status = ''
-    if rule.ct_status:
-        ct_status = f'ct status {rule.ct_status} '
-
-    priority_match = ''
-    if rule.priority_match:
-        priority_match = f'meta priority "{rule.priority_match}" '
-
-    uid = ''
-    if rule.uid:
-        uid = (
-            f'meta skuid {single_or_set(rule.uid, rule.fileline, quote=True)} '
-        )
-    gid = ''
-    if rule.gid:
-        gid = (
-            f'meta skgid {single_or_set(rule.gid, rule.fileline, quote=True)} '
-        )
-
-    meta_set = ''
-    if rule.mark_set:
-        meta_set += (
-            f'meta mark set {mark_set_argument(rule)} ct mark set meta mark '
-        )
-    if rule.priority_set:
-        meta_set += f'meta priority set "{rule.priority_set}" '
-
-    iplist_mangle = ''
-    for operation in ('add', 'update', 'delete'):
-        value = rule[f'iplist_{operation}']
-        if value and ' ' in value:
-            addr, iplist_name = value.split(' ', 1)
-            iplist_mangle += (
-                f'{operation} {iplist_name}_{ipv} '
-                f'{{ {"ip" if ipv == 4 else "ip6"} {addr} }} '
-            )
 
     tproxy = ''
     if rule.tproxy:
@@ -2902,32 +2897,13 @@ def rule_matchers(  # ruff: ignore[too-many-locals]
             return None
         tproxy = f'tproxy {"ip" if ipv == 4 else "ip6"} to {tproxy_to} '
 
-    length = ''
-    if rule.length:
-        length += (
-            f'{"ip" if ipv == 4 else "ip6"} length '
-            f'{single_or_set(rule.length, rule.fileline)} '
-        )
-    if rule.hdrlength:
-        length += (
-            f'ip hdrlength {single_or_set(rule.hdrlength, rule.fileline)} '
-        )
-
-    dscp = ''
-    if rule.dscp:
-        dscp = (
-            f'{"ip" if ipv == 4 else "ip6"} dscp '
-            f'{single_or_set(rule.dscp, rule.fileline)} '
-        )
-
-    ifname = parse_interface_names(rule)
-
-    addrlist = ''
     try:
-        addrlist += parse_iplist(rule, 'saddr', ipv)
-        addrlist += parse_iplist(rule, 'daddr', ipv)
-        addrlist += parse_maclist(rule, 'mac_saddr')
-        addrlist += parse_maclist(rule, 'mac_daddr')
+        addrlist = (
+            parse_iplist(rule, 'saddr', ipv)
+            + parse_iplist(rule, 'daddr', ipv)
+            + parse_maclist(rule, 'mac_saddr')
+            + parse_maclist(rule, 'mac_daddr')
+        )
     except ValueError:
         return None
 
@@ -2935,12 +2911,25 @@ def rule_matchers(  # ruff: ignore[too-many-locals]
     if proto_ports is None:
         return None
 
-    # Return matcher string
+    prefix = []
+    if rule.sipsec:
+        prefix.append(f'meta ipsec {rule.sipsec} ')
+    if rule.dipsec:
+        prefix.append(f'rt ipsec {rule.dipsec} ')
+    if rule.ct_status:
+        prefix.append(f'ct status {rule.ct_status} ')
+    if cast and rule.cast != 'unicast':
+        prefix.append(f'fib daddr type {rule.cast} ')
+
     return (
-        f'{ipsecmeta}{ct_status}{castmeta}{ifname}{addrlist}{proto_ports}'
-        f'{cgroup_match(rule)}{time_match(rule)}{mark_match(rule)}'
-        f'{priority_match}{length}{dscp}{uid}{gid}{tproxy}{meta_set}'
-        f'{iplist_mangle}'
+        f'{"".join(prefix)}'
+        f'{parse_interface_names(rule)}'
+        f'{addrlist}'
+        f'{proto_ports}'
+        f'{cgroup_match(rule)}'
+        f'{time_match(rule)}'
+        f'{mark_match(rule)}'
+        f'{rule_extra_matchers(rule, ipv, tproxy)}'
     )
 
 
