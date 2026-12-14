@@ -1,6 +1,6 @@
 """Test iplist list filtering."""
 # pylint: disable=import-error,invalid-name
-# ruff: file-ignore[invalid-argument-name]
+# ruff: file-ignore[non-lowercase-parameter-name]
 
 import copy
 import unittest

@@ -1,6 +1,6 @@
 """Basic unit tests of parse_command_line()."""
 # pylint: disable=invalid-name,import-error
-# ruff: file-ignore[invalid-argument-name]
+# ruff: file-ignore[non-lowercase-parameter-name]
 
 import copy
 import unittest

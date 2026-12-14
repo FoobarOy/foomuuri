@@ -1,6 +1,6 @@
 """Basic unit tests of parse_config_iplist()."""
 # pylint: disable=invalid-name,import-error
-# ruff: file-ignore[invalid-argument-name,no-self-use]
+# ruff: file-ignore[non-lowercase-parameter-name,unused-self]
 
 import contextlib
 import copy

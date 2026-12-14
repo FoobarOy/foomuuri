@@ -4095,7 +4095,7 @@ if HAVE_DBUS:
             def invoke_action() -> None:
                 try:
                     reply_cb(action())
-                except Exception as error:  # pylint: disable=broad-exception-caught  # ruff: ignore[blind-except]
+                except Exception as error:  # pylint: disable=broad-exception-caught  # ruff: ignore[catch-exception-or-base-exception]
                     error_cb(error)
 
             def on_polkit_reply(result: typing.Any) -> None:
@@ -6258,7 +6258,7 @@ def monitor_state_command(
     )
 
 
-def monitor_run_command(  # ruff: ignore[too-many-positional-arguments]
+def monitor_run_command(  # ruff: ignore[too-many-positional-parameters]
     targets: dict,
     groups: dict,
     cfg: dict,
