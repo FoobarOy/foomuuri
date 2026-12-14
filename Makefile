@@ -35,34 +35,34 @@ SYSTEMD_SYSTEM_LOCATION	?= /usr/lib/systemd/system
 install:
 	mkdir -p $(DESTDIR)/etc/foomuuri/
 	mkdir -p $(DESTDIR)$(BINDIR)/
-	cp src/foomuuri $(DESTDIR)$(BINDIR)/
+	install -m 0755 src/foomuuri $(DESTDIR)$(BINDIR)/
 	mkdir -p $(DESTDIR)/usr/lib/sysctl.d/
-	cp etc/50-foomuuri.conf $(DESTDIR)/usr/lib/sysctl.d/50-foomuuri.conf
+	install -m 0644 etc/50-foomuuri.conf $(DESTDIR)/usr/lib/sysctl.d/50-foomuuri.conf
 	mkdir -p $(DESTDIR)/usr/share/foomuuri/
-	cp etc/default.services.conf $(DESTDIR)/usr/share/foomuuri/
-	cp etc/static.nft $(DESTDIR)/usr/share/foomuuri/
-	cp etc/block.fw $(DESTDIR)/usr/share/foomuuri/
+	install -m 0644 etc/default.services.conf $(DESTDIR)/usr/share/foomuuri/
+	install -m 0644 etc/static.nft $(DESTDIR)/usr/share/foomuuri/
+	install -m 0644 etc/block.fw $(DESTDIR)/usr/share/foomuuri/
 	mkdir -p $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
-	cp systemd/foomuuri.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
-	cp systemd/foomuuri-boot.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
-	cp systemd/foomuuri-dbus.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
-	cp systemd/foomuuri-iplist.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
-	cp systemd/foomuuri-iplist.timer $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
-	cp systemd/foomuuri-monitor.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
+	install -m 0644 systemd/foomuuri.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
+	install -m 0644 systemd/foomuuri-boot.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
+	install -m 0644 systemd/foomuuri-dbus.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
+	install -m 0644 systemd/foomuuri-iplist.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
+	install -m 0644 systemd/foomuuri-iplist.timer $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
+	install -m 0644 systemd/foomuuri-monitor.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
 	mkdir -p $(DESTDIR)/usr/lib/tmpfiles.d/
-	cp systemd/foomuuri.tmpfilesd $(DESTDIR)/usr/lib/tmpfiles.d/foomuuri.conf
+	install -m 0644 systemd/foomuuri.tmpfilesd $(DESTDIR)/usr/lib/tmpfiles.d/foomuuri.conf
 	mkdir -p $(DESTDIR)/run/foomuuri/
 	mkdir -p $(DESTDIR)/var/lib/foomuuri/
 	mkdir -p $(DESTDIR)/usr/share/dbus-1/system.d/
 	mkdir -p $(DESTDIR)/usr/share/polkit-1/actions/
-	cp systemd/fi.foobar.Foomuuri1.conf $(DESTDIR)/usr/share/dbus-1/system.d/
-	cp systemd/fi.foobar.Foomuuri1.policy $(DESTDIR)/usr/share/polkit-1/actions/
-	cp firewalld/fi.foobar.Foomuuri-FirewallD.conf $(DESTDIR)/usr/share/dbus-1/system.d/
-	cp firewalld/dbus-firewalld.conf $(DESTDIR)/usr/share/foomuuri/
+	install -m 0644 systemd/fi.foobar.Foomuuri1.conf $(DESTDIR)/usr/share/dbus-1/system.d/
+	install -m 0644 systemd/fi.foobar.Foomuuri1.policy $(DESTDIR)/usr/share/polkit-1/actions/
+	install -m 0644 firewalld/fi.foobar.Foomuuri-FirewallD.conf $(DESTDIR)/usr/share/dbus-1/system.d/
+	install -m 0644 firewalld/dbus-firewalld.conf $(DESTDIR)/usr/share/foomuuri/
 	mkdir -p $(DESTDIR)/usr/share/man/man8
-	cp man/foomuuri.8 $(DESTDIR)/usr/share/man/man8/
+	install -m 0644 man/foomuuri.8 $(DESTDIR)/usr/share/man/man8/
 	mkdir -p $(DESTDIR)/usr/share/man/man1
-	cp man/prometheus-foomuuri-exporter.1 $(DESTDIR)/usr/share/man/man1/
+	install -m 0644 man/prometheus-foomuuri-exporter.1 $(DESTDIR)/usr/share/man/man1/
 
 # Install current source to local system's root
 
@@ -72,7 +72,7 @@ sysupdate:
 
 # Make new release
 
-release: test clean
+release: lint test clean
 	@if [ -z "$(VERSION)" ]; then \
 		echo "Usage: make release VERSION=x.xx"; \
 		echo; \
