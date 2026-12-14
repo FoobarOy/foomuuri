@@ -173,6 +173,32 @@ class TestCommandIPListList(unittest.TestCase):
             header=True,
         )
 
+    def test_invalid_iplist_name_rejected_without_calling_nft(self, INTERNAL):
+        """Invalid or injected iplist names warn and never invoke nft."""
+        for bad in (
+            'foo; flush ruleset',
+            '@foo_4\nflush ruleset',
+            '@@foo',
+            '@',
+        ):
+            with self.subTest(bad=bad):
+                INTERNAL.parameters = ['list', bad]
+                with (
+                    mock.patch('foomuuri.minimal_config', return_value={}),
+                    mock.patch(
+                        'foomuuri.parse_config_iplist', return_value={}
+                    ),
+                    mock.patch('foomuuri.nft_json') as mock_nft,
+                    mock.patch('foomuuri.warning') as mock_warn,
+                    mock.patch('foomuuri.print_table'),
+                ):
+                    rc = foomuuri.command_iplist_list()
+                self.assertEqual(rc, 1)
+                mock_nft.assert_not_called()
+                mock_warn.assert_called_once_with(
+                    f'Invalid iplist name: @{bad.removeprefix("@")}'
+                )
+
 
 @mock.patch(
     'foomuuri.INTERNAL', new_callable=lambda: copy.deepcopy(BASE_INTERNAL)
@@ -222,3 +248,29 @@ class TestCommandIPListStatus(unittest.TestCase):
             align='<>',
             header=True,
         )
+
+    def test_invalid_iplist_name_rejected_without_calling_nft(self, INTERNAL):
+        """Invalid or injected iplist names warn and never invoke nft."""
+        for bad in (
+            'foo; flush ruleset',
+            '@foo_4\nflush ruleset',
+            '@@foo',
+            '@',
+        ):
+            with self.subTest(bad=bad):
+                INTERNAL.parameters = ['status', bad]
+                with (
+                    mock.patch('foomuuri.minimal_config', return_value={}),
+                    mock.patch(
+                        'foomuuri.parse_config_iplist', return_value={}
+                    ),
+                    mock.patch('foomuuri.nft_json') as mock_nft,
+                    mock.patch('foomuuri.warning') as mock_warn,
+                    mock.patch('foomuuri.print_table'),
+                ):
+                    rc = foomuuri.command_iplist_status()
+                self.assertEqual(rc, 1)
+                mock_nft.assert_not_called()
+                mock_warn.assert_called_once_with(
+                    f'Invalid iplist name: @{bad.removeprefix("@")}'
+                )

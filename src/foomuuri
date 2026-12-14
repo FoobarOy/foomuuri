@@ -4741,6 +4741,10 @@ def command_iplist_status() -> int:
     error = 0
     for iplist_name in INTERNAL.parameters[1:] or sorted(known):
         iplist_name = iplist_name.removeprefix('@')
+        if not Validators.str_iplist_name(f'@{iplist_name}'):
+            warning(f'Invalid iplist name: @{iplist_name}')
+            error = 1
+            continue
         if iplist_name.endswith(('_4', '_6')):
             data4 = nft_json(f'list set inet foomuuri {iplist_name}')
             data6 = None
@@ -4805,6 +4809,10 @@ def command_iplist_list() -> int:
 
     for iplist_name in iplists or sorted(known):
         iplist_name = iplist_name.removeprefix('@')
+        if not Validators.str_iplist_name(f'@{iplist_name}'):
+            warning(f'Invalid iplist name: @{iplist_name}')
+            error = 1
+            continue
         if iplist_name.endswith(('_4', '_6')):
             data4 = nft_json(f'list set inet foomuuri {iplist_name}')
             data6 = None
