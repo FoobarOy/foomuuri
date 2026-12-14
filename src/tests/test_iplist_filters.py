@@ -1,10 +1,154 @@
-"""Unit tests for iplist xml/html filters and lxml_parser()."""
+"""Unit tests for iplist filters, lxml_parser(), and iplist_parse_content()."""
 # pylint: disable=import-error
 
 import unittest
 from unittest import mock
 
 import foomuuri
+
+
+class TestIPListShellAndJsonFilters(unittest.TestCase):
+    """Test |shell:, |json:, chaining, and missing-lxml paths."""
+
+    def test_no_filter_and_empty_content(self):
+        """Return content unchanged without filter, and '' on empty input."""
+        self.assertEqual(
+            foomuuri.iplist_apply_filters('src', '10.0.0.1\n'), '10.0.0.1\n'
+        )
+        self.assertEqual(
+            foomuuri.iplist_apply_filters('src|json:.ips[]', ''), ''
+        )
+
+    def test_json_filter_invokes_jq(self):
+        """|json: filter calls run_program_pipe with jq --raw-output."""
+        with mock.patch(
+            'foomuuri.run_program_pipe', return_value='10.0.0.1\n10.0.0.2\n'
+        ) as pipe_mock:
+            result = foomuuri.iplist_apply_filters(
+                'src|json:.prefixes[].ip_prefix', '{"prefixes": []}'
+            )
+        self.assertEqual(result, '10.0.0.1\n10.0.0.2\n')
+        pipe_mock.assert_called_once_with(
+            ['jq', '--raw-output', '.prefixes[].ip_prefix'],
+            '{"prefixes": []}',
+        )
+
+    def test_json_filter_failure_returns_empty_string(self):
+        """Return '' when run_program_pipe returns None."""
+        with mock.patch('foomuuri.run_program_pipe', return_value=None):
+            result = foomuuri.iplist_apply_filters('src|json:.ips[]', '{}')
+        self.assertEqual(result, '')
+
+    def test_shell_filter_splits_args_with_shlex(self):
+        """|shell: filter passes shlex-split command and text to pipe."""
+        with mock.patch(
+            'foomuuri.run_program_pipe', return_value='10.0.0.1\n'
+        ) as pipe_mock:
+            result = foomuuri.iplist_apply_filters(
+                "src|shell:awk '{print $1}'", '10.0.0.1 comment\n'
+            )
+        self.assertEqual(result, '10.0.0.1\n')
+        pipe_mock.assert_called_once_with(
+            ['awk', '{print $1}'], '10.0.0.1 comment\n'
+        )
+
+    @mock.patch('foomuuri.warning')
+    def test_shell_filter_invalid_quotes_warns(self, warn_mock):
+        """Unclosed quotes in |shell: warn without calling run_program_pipe."""
+        with mock.patch('foomuuri.run_program_pipe') as pipe_mock:
+            result = foomuuri.iplist_apply_filters(
+                'src|shell:"unclosed', '10.0.0.1\n'
+            )
+        self.assertEqual(result, '10.0.0.1\n')
+        pipe_mock.assert_not_called()
+        warn_mock.assert_called_once_with(
+            'Invalid iplist filter: |shell:"unclosed'
+        )
+
+    def test_chained_filters_pass_output_and_short_circuit_on_empty(self):
+        """Chained filters pipe intermediate text and stop on empty text."""
+        with mock.patch(
+            'foomuuri.run_program_pipe',
+            side_effect=['10.0.0.1\n192.0.2.1\n', '192.0.2.1\n'],
+        ) as pipe_mock:
+            result = foomuuri.iplist_apply_filters(
+                'src|json:.ips[]|shell:grep -v ^10\\.', '{}'
+            )
+        self.assertEqual(result, '192.0.2.1\n')
+        self.assertEqual(
+            pipe_mock.call_args_list,
+            [
+                mock.call(['jq', '--raw-output', '.ips[]'], '{}'),
+                mock.call(['grep', '-v', '^10.'], '10.0.0.1\n192.0.2.1\n'),
+            ],
+        )
+
+        with mock.patch(
+            'foomuuri.run_program_pipe', side_effect=['', 'should not run']
+        ) as pipe_mock:
+            result = foomuuri.iplist_apply_filters(
+                'src|json:.ips[]|shell:cat', '{}'
+            )
+        self.assertEqual(result, '')
+        pipe_mock.assert_called_once()
+
+    @mock.patch('foomuuri.HAVE_LXML', False)
+    @mock.patch('foomuuri.warning')
+    def test_html_and_xml_warn_when_lxml_missing(self, warn_mock):
+        """|html: and |xml: emit warning when python-lxml is unavailable."""
+        for spec in ('html://ip/text()', 'xml://ip/text()'):
+            with self.subTest(spec=spec):
+                warn_mock.reset_mock()
+                result = foomuuri.iplist_apply_filters(
+                    f'src|{spec}', '<ip>10.0.0.1</ip>'
+                )
+                self.assertEqual(result, '<ip>10.0.0.1</ip>')
+                warn_mock.assert_called_once_with('No python-lxml installed')
+
+
+class TestIPListParseContent(unittest.TestCase):
+    """Test iplist_parse_content()."""
+
+    @mock.patch('foomuuri.warning')
+    def test_valid_ips_and_comments(self, warn_mock):
+        """Parse IPv4/IPv6/CIDR tokens and ignore # and ; comments."""
+        content = (
+            '# Header comment\n'
+            '10.0.0.1 10.0.0.0/24 ; trailing comment 999.999.999.999\n'
+            '2001:db8::/32 # another comment badtoken\n'
+            '; full line comment\n'
+        )
+        result = foomuuri.iplist_parse_content('src', content)
+        self.assertEqual(result, ['10.0.0.1', '10.0.0.0/24', '2001:db8::/32'])
+        warn_mock.assert_not_called()
+
+    def test_empty_after_filter_returns_empty_list(self):
+        """Return empty list when filtered content is empty."""
+        with mock.patch('foomuuri.run_program_pipe', return_value=''):
+            self.assertEqual(
+                foomuuri.iplist_parse_content('src|json:.ips[]', '{}'), []
+            )
+
+    @mock.patch('foomuuri.warning')
+    def test_invalid_entries_warn_and_suppress_after_five(self, warn_mock):
+        """Warn on first five invalid tokens (64-char cap), then suppress."""
+        long_bad = 'x' * 80
+        content = (
+            f'10.0.0.1 {long_bad} bad2 bad3 bad4 bad5 bad6 bad7 192.0.2.1\n'
+        )
+        result = foomuuri.iplist_parse_content('src', content)
+        self.assertEqual(result, ['10.0.0.1', '192.0.2.1'])
+        self.assertEqual(
+            warn_mock.call_args_list,
+            [
+                mock.call(f'Unknown entry in iplist "src": {"x" * 64}'),
+                mock.call('Unknown entry in iplist "src": bad2'),
+                mock.call('Unknown entry in iplist "src": bad3'),
+                mock.call('Unknown entry in iplist "src": bad4'),
+                mock.call('Unknown entry in iplist "src": bad5'),
+                mock.call('2 additional warnings suppressed for iplist "src"'),
+            ],
+        )
 
 
 @unittest.skipUnless(foomuuri.HAVE_LXML, 'python-lxml not installed')
