@@ -24,8 +24,6 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: pip install pylint ruff ty
-      - name: Install nftables
-        run: sudo apt-get update && sudo apt-get install -y nftables
       - name: Run test suite
         run: sudo env "PATH=$PATH:/usr/sbin:/sbin" unshare --net make test
       - name: Run lint
