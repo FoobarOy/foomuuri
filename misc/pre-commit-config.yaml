@@ -1,0 +1,51 @@
+# Example pre-commit config file.
+#
+# Enable with command: ln -s misc/pre-commit-config.yaml .pre-commit-config.yaml
+
+fail_fast: true
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: ruff check
+        types: [python]
+        language: system
+
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format
+        args:
+          - --diff
+        types: [python]
+        language: system
+
+      - id: ty
+        name: ty
+        entry: ty check
+        args:
+          - --output-format=full
+          - --python-version=3.12
+          - --ignore=import-not-found
+        types: [python]
+        language: system
+
+      - id: pylint
+        name: pylint
+        entry: pylint --jobs=0 --score=no
+        types: [python]
+        language: system
+
+      - id: tests
+        name: tests
+        entry: make --jobs test
+        pass_filenames: false
+        files: ^(src/|test/|etc/|prometheus/)
+        language: system
