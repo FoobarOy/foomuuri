@@ -2,6 +2,8 @@
 Description=Multizone bidirectional nftables firewall - Early boot
 Documentation=https://foomuuri.foobar.fi/latest/
 After=local-fs.target
+Before=network-pre.target
+Wants=network-pre.target
 ConditionPathExists=/var/lib/foomuuri/good.fw
 
 [Service]
