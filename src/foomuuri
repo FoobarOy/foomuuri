@@ -2631,7 +2631,8 @@ def output_icmp(szone: str, dzone: str, rules: RuleList, ipv: int) -> None:
         out(f'{icmp} type echo-request drop')
 
     # Allow needed icmp
-    out(f'jump allow_icmp_{ipv}')
+    l4proto = 'icmp' if ipv == 4 else 'ipv6-icmp'
+    out(f'meta l4proto {l4proto} jump allow_icmp_{ipv}')
 
 
 def parse_iplist(rule: Rule, direction: str, ipv: int) -> str:

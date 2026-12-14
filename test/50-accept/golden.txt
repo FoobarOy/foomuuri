@@ -16,26 +16,30 @@ table inet foomuuri {
 			destination-unreachable,  # 1, Destination Unreachable
 			packet-too-big,           # 2, Packet Too Big
 			time-exceeded,            # 3, Time Exceeded
-			parameter-problem,        # 4, Parameter Problem
+			parameter-problem         # 4, Parameter Problem
+		} accept
+		ip6 hoplimit 255 icmpv6 type {
 			nd-router-solicit,        # 133, Router Solicitation
 			nd-neighbor-solicit,      # 135, Neighbor Solicitation
 			nd-neighbor-advert,       # 136, Neighbor Advertisement
 			ind-neighbor-solicit,     # 141, Inverse Neighbor Discovery Solicitation Message
 			ind-neighbor-advert       # 142, Inverse Neighbor Discovery Advertisement Message
 		} accept
-		icmpv6 type . ip6 saddr {
+		ip6 hoplimit 255 icmpv6 type . ip6 saddr {
 			nd-router-advert . fe80::/10,      # 134, Router Advertisement
+			148 . fe80::/10,                   # 148, Certification Path Solicitation Message
+			148 . ::,
+			149 . fe80::/10                    # 149, Certification Path Advertisement Message
+		} accept
+		ip6 hoplimit 1 icmpv6 type . ip6 saddr {
 			mld-listener-query . fe80::/10,    # 130, Multicast Listener Query
 			mld-listener-report . fe80::/10,   # 131, Multicast Listener Report
 			mld-listener-done . fe80::/10,     # 132, Multicast Listener Done
-			149 . fe80::/10,                   # 149, Certification Path Advertisement Message
-			151 . fe80::/10,                   # 151, Multicast Router Advertisement
-			152 . fe80::/10,                   # 152, Multicast Router Solicitation
-			153 . fe80::/10,                   # 153, Multicast Router Termination
 			mld2-listener-report . fe80::/10,  # 143, Version 2 Multicast Listener Report
 			mld2-listener-report . ::,
-			148 . fe80::/10,                   # 148, Certification Path Solicitation Message
-			148 . ::
+			151 . fe80::/10,                   # 151, Multicast Router Advertisement
+			152 . fe80::/10,                   # 152, Multicast Router Solicitation
+			153 . fe80::/10                    # 153, Multicast Router Termination
 		} accept
 	}
 
@@ -118,7 +122,7 @@ table inet foomuuri {
 	}
 
 	chain a-b_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -132,7 +136,7 @@ table inet foomuuri {
 	}
 
 	chain a-b_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -153,7 +157,7 @@ table inet foomuuri {
 	}
 
 	chain a-c_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -167,7 +171,7 @@ table inet foomuuri {
 	}
 
 	chain a-c_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -187,7 +191,7 @@ table inet foomuuri {
 	}
 
 	chain b-a_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -202,7 +206,7 @@ table inet foomuuri {
 	}
 
 	chain b-a_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -223,7 +227,7 @@ table inet foomuuri {
 	}
 
 	chain b-c_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -237,7 +241,7 @@ table inet foomuuri {
 	}
 
 	chain b-c_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -258,7 +262,7 @@ table inet foomuuri {
 	}
 
 	chain d-a_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -272,7 +276,7 @@ table inet foomuuri {
 	}
 
 	chain d-a_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -292,7 +296,7 @@ table inet foomuuri {
 	}
 
 	chain d-b_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -306,7 +310,7 @@ table inet foomuuri {
 	}
 
 	chain d-b_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -326,7 +330,7 @@ table inet foomuuri {
 	}
 
 	chain d-c_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -340,7 +344,7 @@ table inet foomuuri {
 	}
 
 	chain d-c_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -360,7 +364,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-localhost_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -372,7 +376,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-localhost_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -391,7 +395,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-a_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -405,7 +409,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-a_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -425,7 +429,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-b_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -439,7 +443,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-b_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -459,7 +463,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-c_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -473,7 +477,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-c_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -493,7 +497,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-d_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -507,7 +511,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-d_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -527,7 +531,7 @@ table inet foomuuri {
 	}
 
 	chain a-localhost_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -542,7 +546,7 @@ table inet foomuuri {
 	}
 
 	chain a-localhost_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -563,7 +567,7 @@ table inet foomuuri {
 	}
 
 	chain a-a_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -577,7 +581,7 @@ table inet foomuuri {
 	}
 
 	chain a-a_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -598,7 +602,7 @@ table inet foomuuri {
 	}
 
 	chain a-d_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -612,7 +616,7 @@ table inet foomuuri {
 	}
 
 	chain a-d_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -633,7 +637,7 @@ table inet foomuuri {
 	}
 
 	chain b-localhost_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -648,7 +652,7 @@ table inet foomuuri {
 	}
 
 	chain b-localhost_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -669,7 +673,7 @@ table inet foomuuri {
 	}
 
 	chain b-b_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -683,7 +687,7 @@ table inet foomuuri {
 	}
 
 	chain b-b_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -704,7 +708,7 @@ table inet foomuuri {
 	}
 
 	chain b-d_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -718,7 +722,7 @@ table inet foomuuri {
 	}
 
 	chain b-d_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -739,7 +743,7 @@ table inet foomuuri {
 	}
 
 	chain c-localhost_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -754,7 +758,7 @@ table inet foomuuri {
 	}
 
 	chain c-localhost_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -775,7 +779,7 @@ table inet foomuuri {
 	}
 
 	chain c-a_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -789,7 +793,7 @@ table inet foomuuri {
 	}
 
 	chain c-a_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -810,7 +814,7 @@ table inet foomuuri {
 	}
 
 	chain c-b_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -824,7 +828,7 @@ table inet foomuuri {
 	}
 
 	chain c-b_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -845,7 +849,7 @@ table inet foomuuri {
 	}
 
 	chain c-c_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -859,7 +863,7 @@ table inet foomuuri {
 	}
 
 	chain c-c_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -880,7 +884,7 @@ table inet foomuuri {
 	}
 
 	chain c-d_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -894,7 +898,7 @@ table inet foomuuri {
 	}
 
 	chain c-d_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -915,7 +919,7 @@ table inet foomuuri {
 	}
 
 	chain d-localhost_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -930,7 +934,7 @@ table inet foomuuri {
 	}
 
 	chain d-localhost_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -951,7 +955,7 @@ table inet foomuuri {
 	}
 
 	chain d-d_4 {
-		jump allow_icmp_4
+		meta l4proto icmp jump allow_icmp_4
 		ct state vmap {
 			established : accept,
 			related : accept,
@@ -965,7 +969,7 @@ table inet foomuuri {
 	}
 
 	chain d-d_6 {
-		jump allow_icmp_6
+		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state vmap {
 			established : accept,
 			related : accept,
