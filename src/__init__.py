@@ -1,0 +1,1 @@
+"""Foomuuri source package."""
