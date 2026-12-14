@@ -3725,18 +3725,14 @@ def save_file(
             tmpfile = pathlib.PosixPath(handle.name)
             handle.write(text)
         tmpfile.replace(filename)
+        tmpfile = None
     except PermissionError as error:
-        if tmpfile:
-            tmpfile.unlink(missing_ok=True)
         fail(f"File {filename}: Can't write: {error}")
     except FileNotFoundError as error:
-        if tmpfile:
-            tmpfile.unlink(missing_ok=True)
         warning(f"File {filename}: Can't write: {error}")
-    except OSError:
+    finally:
         if tmpfile:
             tmpfile.unlink(missing_ok=True)
-        raise
 
 
 def env_cleanup(text: str) -> str:
