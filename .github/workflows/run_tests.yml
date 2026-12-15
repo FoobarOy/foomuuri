@@ -23,7 +23,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
-        run: pip install pylint ruff ty
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libdbus-1-dev libglib2.0-dev pkg-config
+          pip install dbus-python lxml prometheus-client pylint ruff ty urllib3
       - name: Run test suite
         run: sudo env "PATH=$PATH:/usr/sbin:/sbin" unshare --net make test
       - name: Run lint
