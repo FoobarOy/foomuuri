@@ -3691,7 +3691,7 @@ def output_rpfilter() -> None:
     if 'yes' not in CONFIG.rpfilter:  # Specific interfaces?
         interfaces = f'iifname {single_or_set(CONFIG.rpfilter, quote=True)} '
     out(
-        f'{interfaces}fib saddr . mark . iif oif 0 meta ipsec missing '
+        f'{interfaces}meta ipsec missing fib saddr . mark . iif oif 0 '
         f'jump rpfilter_drop'
     )
     out('}')

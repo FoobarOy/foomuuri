@@ -550,7 +550,7 @@ table inet foomuuri {
 
 	chain rpfilter {
 		type filter hook prerouting priority filter + 5
-		iifname != { "enp1s0", "enp2s0" } fib saddr . mark . iif oif 0 meta ipsec missing jump rpfilter_drop
+		iifname != { "enp1s0", "enp2s0" } meta ipsec missing fib saddr . mark . iif oif 0 jump rpfilter_drop
 	}
 
 }
