@@ -1338,10 +1338,11 @@ def parse_config_macros(config: dict) -> Macros:
 
 
 def macro_isdigit(word: str, separator: str) -> bool:
-    """Check if word contains number after separator."""
+    """Check if word has non-empty prefix and ASCII digits after separator."""
     if word.count(separator) != 1:
         return False
-    return word.split(separator)[1].isdigit()
+    prefix, suffix = word.split(separator)
+    return bool(prefix) and suffix.isascii() and suffix.isdigit()
 
 
 def change_template_to_macro_in_rule(
@@ -1377,14 +1378,14 @@ def expand_single_line(
         # Cleanup "-macro", "macro/24", "[macro]:123" and "macro:123"
         # to prefix/macro/suffix parts
         word_prefix = word_suffix = ''
-        if word[0] == '-' and len(word) > 1:  # Negative IP address
+        if word.startswith('-') and len(word) > 1:  # Negative IP address
             word = word[1:]
             word_prefix = '-'
         if macro_isdigit(word, '/'):  # Netmask
             word, word_suffix = word.split('/')
             word_suffix = f'/{word_suffix}'
         if (
-            word[0] == '['
+            word.startswith('[')
             and macro_isdigit(word, ']:')
             and not word_prefix
             and not word_suffix

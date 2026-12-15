@@ -36,6 +36,10 @@ class TestMacroIsdigit(unittest.TestCase):
             ('[myv6]:443', ']:', True),
             ('mynet/abc', '/', False),
             ('mynet/', '/', False),
+            ('/24', '/', False),
+            (':443', ':', False),
+            (']:443', ']:', False),
+            ('mynet/²', '/', False),
             ('mynet/24/32', '/', False),
             ('mynet', '/', False),
             ('myhost:443:80', ':', False),
@@ -236,6 +240,7 @@ class TestExpandMacros(_IsolatedMacroTestCase):
                 ('f:15: ', ['saddr', '-myips']),
                 ('f:16: ', ['saddr', 'myip/abc', 'myip:abc', '-']),
                 ('f:17: ', ['comment', '"myip"', "'myip'"]),
+                ('f:18: ', ['saddr', '/24', '-/24', ':443', '[]:443', '']),
             ],
         }
         foomuuri.expand_macros(config)
@@ -251,6 +256,7 @@ class TestExpandMacros(_IsolatedMacroTestCase):
                 ('f:15: ', ['saddr', '-10.0.0.2']),
                 ('f:16: ', ['saddr', 'myip/abc', 'myip:abc', '-']),
                 ('f:17: ', ['comment', '"myip"', "'myip'"]),
+                ('f:18: ', ['saddr', '/24', '-/24', ':443', '[]:443', '']),
             ],
         )
 
