@@ -53,10 +53,12 @@ table inet foomuuri {
 	}
 
 	chain invalid_drop {
+		ip saddr 10.0.0.11 drop
 		drop
 	}
 
 	chain smurfs_drop {
+		ip saddr 10.0.0.12 return
 		drop
 	}
 
@@ -274,6 +276,7 @@ table inet foomuuri {
 	chain filter_prerouting_mangle {
 		type filter hook prerouting priority mangle + 5
 		ip saddr 10.0.0.3 accept
+		ip saddr 10.0.0.13 meta nftrace set 1
 	}
 
 	chain filter_prerouting_raw {

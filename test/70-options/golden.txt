@@ -1,0 +1,454 @@
+table inet foomuuri
+delete table inet foomuuri
+
+table inet foomuuri {
+
+	chain allow_icmp_4 {
+		icmp type {
+			destination-unreachable,  # 3, Destination Unreachable
+			time-exceeded,            # 11, Time Exceeded
+			parameter-problem         # 12, Parameter Problem
+		} accept
+	}
+
+	chain allow_icmp_6 {
+		icmpv6 type {
+			destination-unreachable,  # 1, Destination Unreachable
+			packet-too-big,           # 2, Packet Too Big
+			time-exceeded,            # 3, Time Exceeded
+			parameter-problem         # 4, Parameter Problem
+		} accept
+		ip6 hoplimit 255 icmpv6 type {
+			nd-router-solicit,        # 133, Router Solicitation
+			nd-neighbor-solicit,      # 135, Neighbor Solicitation
+			nd-neighbor-advert,       # 136, Neighbor Advertisement
+			ind-neighbor-solicit,     # 141, Inverse Neighbor Discovery Solicitation Message
+			ind-neighbor-advert       # 142, Inverse Neighbor Discovery Advertisement Message
+		} accept
+		ip6 hoplimit 255 icmpv6 type . ip6 saddr {
+			nd-router-advert . fe80::/10,      # 134, Router Advertisement
+			148 . fe80::/10,                   # 148, Certification Path Solicitation Message
+			148 . ::,
+			149 . fe80::/10                    # 149, Certification Path Advertisement Message
+		} accept
+		ip6 hoplimit 1 icmpv6 type . ip6 saddr {
+			mld-listener-query . fe80::/10,    # 130, Multicast Listener Query
+			mld-listener-report . fe80::/10,   # 131, Multicast Listener Report
+			mld-listener-done . fe80::/10,     # 132, Multicast Listener Done
+			mld2-listener-report . fe80::/10,  # 143, Version 2 Multicast Listener Report
+			mld2-listener-report . ::,
+			151 . fe80::/10,                   # 151, Multicast Router Advertisement
+			152 . fe80::/10,                   # 152, Multicast Router Solicitation
+			153 . fe80::/10                    # 153, Multicast Router Termination
+		} accept
+	}
+
+	chain smurfs_4 {
+		ip saddr 0.0.0.0 return
+		fib saddr type { broadcast, multicast } jump smurfs_drop
+	}
+
+	chain smurfs_6 {
+		fib saddr type multicast jump smurfs_drop
+	}
+
+	chain invalid_drop {
+		log prefix "INVALID DROP " group 2
+		drop
+	}
+
+	chain smurfs_drop {
+		log prefix "SMURFS DROP " group 2
+		drop
+	}
+
+	chain rpfilter_drop {
+		udp sport 67 udp dport 68 return
+		log prefix "RPFILTER DROP " group 2
+		drop
+	}
+
+	chain input {
+		type filter hook input priority filter
+		iifname vmap @input_zones
+		drop
+	}
+
+	chain output {
+		type filter hook output priority filter
+		oifname vmap @output_zones
+		ip protocol igmp ip daddr 224.0.0.22 accept
+		ip6 saddr :: icmpv6 type mld2-listener-report accept
+		reject with icmpx admin-prohibited
+	}
+
+	flowtable fastpath {
+		hook ingress priority filter
+		devices = { "eth0", "eth1" }
+		counter
+	}
+
+	chain forward {
+		type filter hook forward priority filter
+		flow add @fastpath
+		iifname . oifname vmap @forward_zones
+		drop
+	}
+
+	map input_zones {
+		type ifname : verdict
+		elements = {
+			"lo" : accept,
+			"eth0" : jump public-local,
+			"eth1" : jump internal-local,
+		}
+	}
+
+	map output_zones {
+		type ifname : verdict
+		elements = {
+			"lo" : accept,
+			"eth0" : jump local-public,
+			"eth1" : jump local-internal,
+		}
+	}
+
+	map forward_zones {
+		type ifname . ifname : verdict
+		elements = {
+			"lo" . "lo" : accept,
+			"eth0" . "eth0" : jump public-public,
+			"eth0" . "eth1" : jump public-internal,
+			"eth1" . "eth0" : jump internal-public,
+			"eth1" . "eth1" : jump internal-internal,
+		}
+	}
+
+	chain public-local {
+		meta nfproto vmap {
+			ipv4 : goto public-local_4,
+			ipv6 : goto public-local_6
+		}
+	}
+
+	chain public-local_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		ip protocol igmp ip daddr 224.0.0.1 accept
+		fib daddr type { broadcast, multicast } drop
+		tcp dport 22 log prefix "public->local ACCEPT " group 2 accept
+		log prefix "public->local DROP " group 2 drop
+	}
+
+	chain public-local_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		tcp dport 22 log prefix "public->local ACCEPT " group 2 accept
+		log prefix "public->local DROP " group 2 drop
+	}
+
+	chain local-local {
+		meta nfproto vmap {
+			ipv4 : goto local-local_4,
+			ipv6 : goto local-local_6
+		}
+	}
+
+	chain local-local_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		accept
+	}
+
+	chain local-local_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		accept
+	}
+
+	chain local-public {
+		meta nfproto vmap {
+			ipv4 : goto local-public_4,
+			ipv6 : goto local-public_6
+		}
+	}
+
+	chain local-public_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		ip protocol igmp ip daddr 224.0.0.22 accept
+		log prefix "local->public REJECT " group 2 reject with icmpx admin-prohibited
+	}
+
+	chain local-public_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		log prefix "local->public REJECT " group 2 reject with icmpx admin-prohibited
+	}
+
+	chain local-internal {
+		meta nfproto vmap {
+			ipv4 : goto local-internal_4,
+			ipv6 : goto local-internal_6
+		}
+	}
+
+	chain local-internal_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		ip protocol igmp ip daddr 224.0.0.22 accept
+		log prefix "local->internal REJECT " group 2 reject with icmpx admin-prohibited
+	}
+
+	chain local-internal_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		log prefix "local->internal REJECT " group 2 reject with icmpx admin-prohibited
+	}
+
+	chain public-public {
+		meta nfproto vmap {
+			ipv4 : goto public-public_4,
+			ipv6 : goto public-public_6
+		}
+	}
+
+	chain public-public_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		log prefix "public->public DROP " group 2 drop
+	}
+
+	chain public-public_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		log prefix "public->public DROP " group 2 drop
+	}
+
+	chain public-internal {
+		meta nfproto vmap {
+			ipv4 : goto public-internal_4,
+			ipv6 : goto public-internal_6
+		}
+	}
+
+	chain public-internal_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		log prefix "public->internal DROP " group 2 drop
+	}
+
+	chain public-internal_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		log prefix "public->internal DROP " group 2 drop
+	}
+
+	chain internal-local {
+		meta nfproto vmap {
+			ipv4 : goto internal-local_4,
+			ipv6 : goto internal-local_6
+		}
+	}
+
+	chain internal-local_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		ip protocol igmp ip daddr 224.0.0.1 accept
+		fib daddr type { broadcast, multicast } drop
+		log prefix "internal->local DROP " group 2 drop
+	}
+
+	chain internal-local_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		log prefix "internal->local DROP " group 2 drop
+	}
+
+	chain internal-public {
+		meta nfproto vmap {
+			ipv4 : goto internal-public_4,
+			ipv6 : goto internal-public_6
+		}
+	}
+
+	chain internal-public_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		log prefix "internal->public DROP " group 2 drop
+	}
+
+	chain internal-public_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		log prefix "internal->public DROP " group 2 drop
+	}
+
+	chain internal-internal {
+		meta nfproto vmap {
+			ipv4 : goto internal-internal_4,
+			ipv6 : goto internal-internal_6
+		}
+	}
+
+	chain internal-internal_4 {
+		meta l4proto icmp jump allow_icmp_4
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_4,
+			untracked : jump smurfs_4
+		}
+		fib daddr type { broadcast, multicast } drop
+		log prefix "internal->internal DROP " group 2 drop
+	}
+
+	chain internal-internal_6 {
+		meta l4proto ipv6-icmp jump allow_icmp_6
+		ct state vmap {
+			established : accept,
+			related : accept,
+			invalid : jump invalid_drop,
+			new : jump smurfs_6,
+			untracked : jump smurfs_6
+		}
+		fib daddr type multicast drop
+		log prefix "internal->internal DROP " group 2 drop
+	}
+
+	set _lograte_set_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _lograte_set_6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set long_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 3600s
+		gc-interval 5m
+	}
+
+	set long_6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 3600s
+		gc-interval 5m
+	}
+
+}

@@ -266,6 +266,11 @@ table inet foomuuri {
 		oifname "eth2" snat ip6 to 2a03:1111:222:7777::7
 	}
 
+	chain nat_prerouting_dstnat {
+		type nat hook prerouting priority dstnat + 5
+		ip6 daddr 2a03:1111:222:5555::/64 dnat ip6 prefix to fc00:ffff:5555::/64
+	}
+
 	set _lograte_set_4 {
 		type ipv4_addr
 		size 65535

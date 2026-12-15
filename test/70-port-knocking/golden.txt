@@ -134,6 +134,7 @@ table inet foomuuri {
 		fib daddr type { broadcast, multicast } drop
 		ip saddr @knock_4 tcp dport 22 accept
 		udp dport 5042 update @knock_4 { ip saddr } jump lograte_1
+		udp dport 5043 add @knock_4 { ip saddr } drop
 		ip saddr @knock_4 delete @knock_4 { ip saddr } update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "public-localhost CONTINUE:unknock " level info flags skuid
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop
@@ -151,6 +152,7 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		ip6 saddr @knock_6 tcp dport 22 accept
 		udp dport 5042 update @knock_6 { ip6 saddr } jump lograte_4
+		udp dport 5043 add @knock_6 { ip6 saddr } drop
 		ip6 saddr @knock_6 delete @knock_6 { ip6 saddr } update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-localhost CONTINUE:unknock " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop

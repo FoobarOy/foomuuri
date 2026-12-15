@@ -123,6 +123,34 @@ table inet foomuuri {
 		gc-interval 5m
 	}
 
+	set daddr_limit_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set daddr_limit_6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set pair_limit_4 {
+		type ipv4_addr . ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set pair_limit_6 {
+		type ipv6_addr . ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
 	map input_zones {
 		type ifname : verdict
 		elements = {
@@ -174,6 +202,10 @@ table inet foomuuri {
 		ct count over 5 accept
 		tcp dport 80 update @_rate_set_1_4 { ip saddr limit rate 5/minute burst 5 packets } accept
 		tcp dport 22 update @_rate_set_2_4 { ip saddr limit rate 20/hour burst 5 packets } accept
+		tcp dport 443 update @daddr_limit_4 { ip daddr limit rate 10/minute burst 5 packets } accept
+		udp dport 443 update @daddr_limit_4 { ip daddr limit rate 10/minute burst 5 packets } accept
+		tcp dport 53 update @pair_limit_4 { ip saddr and 255.255.255.0 . ip daddr and 255.255.255.0 limit rate 5/second burst 10 packets } accept
+		udp dport 53 update @pair_limit_4 { ip saddr and 255.255.255.0 . ip daddr and 255.255.255.0 limit rate 5/second burst 10 packets } accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop
 	}
@@ -200,6 +232,10 @@ table inet foomuuri {
 		ct count over 5 accept
 		tcp dport 80 update @_rate_set_1_6 { ip6 saddr limit rate 5/minute burst 5 packets } accept
 		tcp dport 22 update @_rate_set_2_6 { ip6 saddr limit rate 20/hour burst 5 packets } accept
+		tcp dport 443 update @daddr_limit_6 { ip6 daddr limit rate 10/minute burst 5 packets } accept
+		udp dport 443 update @daddr_limit_6 { ip6 daddr limit rate 10/minute burst 5 packets } accept
+		tcp dport 53 update @pair_limit_6 { ip6 saddr and ffff:ffff:ffff:ff00:: . ip6 daddr and ffff:ffff:ffff:ff00:: limit rate 5/second burst 10 packets } accept
+		udp dport 53 update @pair_limit_6 { ip6 saddr and ffff:ffff:ffff:ff00:: . ip6 daddr and ffff:ffff:ffff:ff00:: limit rate 5/second burst 10 packets } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop
 	}
