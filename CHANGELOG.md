@@ -7,8 +7,20 @@
   fixes if needed.
 * BREAKING CHANGE: Iplist URL/file content type defaults to `overwrite=no`.
   Now all content types default to `no`.
-* Add `hdrlength` matcher to check IP packet header length in bytes.
+* Add `hdrlength` matcher to check IPv4 packet header length in 32-bit words.
 * Add `iperf3` macro to default services.
+* Improve bash completion: add `counter reset` and `--set=OPTION=`.
+* Security hardening:
+  * Add RFC 4861/4890 `ip6 hoplimit` checks for ICMPv6.
+  * Disable IPv4 `secure_redirects` in `50-foomuuri.conf` sysctl config.
+  * Harden systemd service files.
+  * Ignore `$(shell ...)` inside `#` comments and do not recursively expand
+    command output.
+* Fix: Handle `multicast accept` correctly in IPv6.
+* Fix: Handle IPv6 suffix mask correctly when mask is in range 113..128.
+* Fix: Signal D-Bus/Monitor daemons and run `pre_start`/`post_start` hooks on
+  `try-reload` rollback.
+* Fix: Handle broken XML/HTML files safely in iplist filters.
 
 ## 0.34 (2026-10-16)
 
