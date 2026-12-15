@@ -154,3 +154,88 @@ class TestIPListSourceCacheRead(unittest.TestCase):
                 },
             },
         )
+
+    def test_cache_read_broken_json_and_unicode_error_warn(self):
+        """Warn and return empty cache on broken JSON or invalid UTF-8."""
+        cases = (
+            ('broken_json', '{invalid json', None),
+            (
+                'unicode_error',
+                None,
+                UnicodeDecodeError('utf-8', b'\xff', 0, 1, 'invalid start'),
+            ),
+        )
+        for label, ret_val, side_effect in cases:
+            with self.subTest(case=label):
+                self.filename.read_text.return_value = ret_val
+                self.filename.read_text.side_effect = side_effect
+                with (
+                    unittest.mock.patch(
+                        'foomuuri.state_file', return_value=self.filename
+                    ),
+                    unittest.mock.patch('foomuuri.warning') as warn_mock,
+                    unittest.mock.patch('foomuuri.fail') as fail_mock,
+                ):
+                    cache = foomuuri.IPListSourceCache.read(self.iplists)
+                self.assertEqual(cache, {})
+                warn_mock.assert_called_once()
+                self.assertIn(
+                    'Broken JSON format:', warn_mock.call_args.args[0]
+                )
+                fail_mock.assert_not_called()
+
+    def test_cache_read_os_error_fails(self):
+        """Call fail() when reading cache raises a non-missing OSError."""
+        self.filename.read_text.side_effect = PermissionError(
+            'Permission denied'
+        )
+        with (
+            unittest.mock.patch(
+                'foomuuri.state_file', return_value=self.filename
+            ),
+            unittest.mock.patch(
+                'foomuuri.fail', side_effect=SystemExit
+            ) as fail_mock,
+            self.assertRaises(SystemExit),
+        ):
+            foomuuri.IPListSourceCache.read(self.iplists)
+        fail_mock.assert_called_once()
+        self.assertIn(
+            "Can't read: Permission denied", fail_mock.call_args.args[0]
+        )
+
+    def test_cache_read_missing_file_returns_empty_cache(self):
+        """Return empty cache without warnings when cache files are absent."""
+        self.filename.read_text.side_effect = FileNotFoundError
+        with (
+            unittest.mock.patch(
+                'foomuuri.state_file', return_value=self.filename
+            ),
+            unittest.mock.patch('foomuuri.warning') as warn_mock,
+            unittest.mock.patch('foomuuri.fail') as fail_mock,
+        ):
+            cache = foomuuri.IPListSourceCache.read(self.iplists)
+        self.assertEqual(cache, {})
+        warn_mock.assert_not_called()
+        fail_mock.assert_not_called()
+
+    def test_cache_read_backfills_missing_refresh_timestamp(self):
+        """Fill missing or None refresh timestamp with current wall time."""
+        data = {
+            'https://foo.bar/a.txt': {
+                'ip': {'10.0.0.1': self.now + 3600},
+            },
+            'https://foo.bar/b.txt': {
+                'ip': {'10.0.0.2': self.now + 3600},
+                'refresh': None,
+            },
+        }
+        before = int(time.time())
+        cache, _ = self._read(
+            data,
+            ['https://foo.bar/a.txt', 'https://foo.bar/b.txt'],
+        )
+        after = int(time.time())
+        for src in ('https://foo.bar/a.txt', 'https://foo.bar/b.txt'):
+            self.assertGreaterEqual(cache[src]['refresh'], before)
+            self.assertLessEqual(cache[src]['refresh'], after)
