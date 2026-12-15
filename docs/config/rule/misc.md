@@ -52,13 +52,15 @@ By default, rules are processed after the conntrack check (flag
 `conntrack`). The flag `-conntrack` places a rule before that check.
 Because the conntrack check accepts `established` and `related` packets,
 normal rules only see `new` (and `untracked`) traffic, whereas `-conntrack`
-rules see every packet regardless of connection state.
+rules see every packet regardless of connection state. This is useful for
+counting all traffic rather than just new connections, or for matching
+packets before conntrack verdicts are applied.
 
-This is useful for counting all traffic rather than just new connections, or
-for matching packets before conntrack verdicts are applied. Note that
-`-conntrack` does **not** prevent packets from being tracked by conntrack;
-to bypass connection tracking altogether (for example on a high-load DNS
-server), use [`notrack`](statement.md#notrack) in a `raw` chain.
+!!! warning
+
+    `-conntrack` does not prevent packets from being tracked by conntrack;
+     to bypass connection tracking altogether (for example on a high-load DNS
+     server), use [`notrack`](statement.md#notrack) in a `raw` chain.
 
 Example:
 
