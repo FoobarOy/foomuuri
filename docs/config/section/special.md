@@ -21,14 +21,14 @@ prerouting {
   # Do nothing if the mark is already set
   mark_match -0x0000/0xff00 accept
 
-  # Set the default mark 0x100 on the packet
-  mark_set 0x100/0xff00
+  # Use mark 0x300 for SSH traffic from eth2 and accept it
+  iifname eth2 ssh mark_set 0x300/0xff00
 
-  # Change the mark to 0x200 if the packet is coming from eth2
+  # Use mark 0x200 for other traffic coming from eth2 and accept it
   iifname eth2 mark_set 0x200/0xff00
 
-  # Use mark 0x300 for SSH traffic from eth2
-  iifname eth2 ssh mark_set 0x300/0xff00
+  # Set the default mark 0x100 on all other packets
+  mark_set 0x100/0xff00
 }
 ```
 

@@ -49,6 +49,8 @@ and the `#foomuuri` IRC channel on Libera.Chat.
 * Automatic IP address [banning](example/advanced.md#automatic-ip-address-banning)
   support
 * [Port knocking](example/advanced.md#port-knocking) support
+* [Prometheus exporter](tool/prometheus.md) for ruleset and connectivity monitor
+  metrics
 * D-Bus API
 * Firewalld emulation for NetworkManager zone support
 * Support for raw nftables [rules](config/rule/misc.md#nft)

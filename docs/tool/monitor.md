@@ -61,7 +61,7 @@ for how to use them.
 ```
 target my-isp-router {
   history_size     100       # how many results are saved
-  history_up       80        # count of UPs => n     => UP
+  history_up       80        # count of UPs >= n     => UP
   history_down     30        # count of DOWNs >= n   => DOWN
   consecutive_up   20        # last n were UP        => UP
   consecutive_down 10        # last n were DOWN      => DOWN
@@ -108,10 +108,13 @@ The up/down command receives status information via environment variables:
   indicating the status of recent checks
 * `FOOMUURI_ALL_TARGET`: list of all configured targets
 * `FOOMUURI_ALL_GROUP`: list of all configured groups
-* `FOOMUURI_TARGET_xxx`: state (`up` or `down`) for target `xxx` (non-alphanumeric
-  characters in the target name are replaced with `_`)
-* `FOOMUURI_GROUP_xxx`: state (`up` or `down`) for group `xxx` (non-alphanumeric
-  characters in the group name are replaced with `_`)
+* `FOOMUURI_TARGET_xxx`: state (`up` or `down`) for target `xxx`
+* `FOOMUURI_GROUP_xxx`: state (`up` or `down`) for group `xxx`
+
+Non-alphanumeric characters in target and group names are replaced with `_`
+in `FOOMUURI_CHANGE_NAME`, `FOOMUURI_ALL_TARGET`, `FOOMUURI_ALL_GROUP`,
+`FOOMUURI_TARGET_xxx`, and `FOOMUURI_GROUP_xxx` (for example, `my-isp-router`
+becomes `my_isp_router`).
 
 Only a single command can be specified. If you need to run multiple
 commands, use a shell wrapper script to run them.
