@@ -1,4 +1,4 @@
-"""Unit tests for CLI commands (stop, block, status, reload, set)."""
+"""Unit tests for CLI commands and command dispatch."""
 # pylint: disable=import-error
 
 import copy
@@ -483,3 +483,333 @@ class TestAlarmHandler(unittest.TestCase):
         """alarm_handler() raises KeyboardInterrupt to abort input()."""
         with self.assertRaises(KeyboardInterrupt):
             foomuuri.alarm_handler(signal.SIGALRM, None)
+
+
+class TestCommandCounter(_CliTestBase):
+    """Test get_counter_values(), command_counter_list(), and reset()."""
+
+    def test_get_counter_values_parses_nft_json_and_handles_none(self):
+        """Parse nft counter JSON entries and return None when unavailable."""
+        with mock.patch('foomuuri.nft_json', return_value=None):
+            self.assertIsNone(foomuuri.get_counter_values())
+
+        nft_data = {
+            'nftables': [
+                {'metainfo': {'version': '1.1.0'}},
+                {'counter': {'name': 'web', 'packets': 12, 'bytes': 3456}},
+                {'counter': {'name': 'empty'}},
+                {'counter': {}},
+            ]
+        }
+        with mock.patch('foomuuri.nft_json', return_value=nft_data):
+            self.assertEqual(
+                foomuuri.get_counter_values(),
+                {'web': (12, 3456), 'empty': (0, 0)},
+            )
+
+    def test_command_counter_list_errors_and_filtering(self):
+        """Handle missing/empty counters, full list, and unknown filter."""
+        with (
+            mock.patch('foomuuri.minimal_config'),
+            mock.patch('foomuuri.get_counter_values', return_value=None),
+            mock.patch('foomuuri.fail') as fail_mock,
+        ):
+            self.assertEqual(foomuuri.command_counter_list(), 1)
+        fail_mock.assert_called_once_with(
+            "Can't read counter data from kernel"
+        )
+
+        with (
+            mock.patch('foomuuri.minimal_config'),
+            mock.patch('foomuuri.get_counter_values', return_value={}),
+            mock.patch('foomuuri.fail', side_effect=SystemExit) as fail_mock,
+            self.assertRaises(SystemExit),
+        ):
+            foomuuri.command_counter_list()
+        fail_mock.assert_called_once_with(
+            'No named counters defined in currently active firewall'
+        )
+
+        counters = {'web': (12, 2048), 'dns': (5, 512)}
+        self.state.parameters = ['list']
+        buf = io.StringIO()
+        with (
+            mock.patch('foomuuri.minimal_config'),
+            mock.patch('foomuuri.get_counter_values', return_value=counters),
+            mock.patch('sys.stdout', buf),
+        ):
+            self.assertEqual(foomuuri.command_counter_list(), 0)
+        out = buf.getvalue()
+        self.assertIn('web', out)
+        self.assertIn('dns', out)
+
+        self.state.parameters = ['list', 'web', 'missing']
+        buf = io.StringIO()
+        with (
+            mock.patch('foomuuri.minimal_config'),
+            mock.patch('foomuuri.get_counter_values', return_value=counters),
+            mock.patch('foomuuri.warning') as warn_mock,
+            mock.patch('sys.stdout', buf),
+        ):
+            self.assertEqual(foomuuri.command_counter_list(), 1)
+        warn_mock.assert_called_once_with('Unknown counter: missing')
+        self.assertIn('web', buf.getvalue())
+        self.assertNotIn('dns', buf.getvalue())
+
+    def test_command_counter_reset_all_filtered_and_unknown(self):
+        """Reset all or selected counters and warn on unknown counter names."""
+        counters = {'web': (12, 2048), 'dns': (5, 512)}
+        self.state.parameters = ['reset']
+        with (
+            mock.patch('foomuuri.minimal_config'),
+            mock.patch('foomuuri.get_counter_values', return_value=counters),
+            mock.patch('foomuuri.nft_command', return_value=0) as nft_mock,
+        ):
+            self.assertEqual(foomuuri.command_counter_reset(), 0)
+        self.assertEqual(
+            nft_mock.call_args_list,
+            [
+                mock.call(
+                    'reset counter inet foomuuri web', print_output=False
+                ),
+                mock.call(
+                    'reset counter inet foomuuri dns', print_output=False
+                ),
+            ],
+        )
+
+        self.state.parameters = ['reset', 'web', 'missing']
+        with (
+            mock.patch('foomuuri.minimal_config'),
+            mock.patch('foomuuri.get_counter_values', return_value=counters),
+            mock.patch('foomuuri.warning') as warn_mock,
+            mock.patch('foomuuri.nft_command', return_value=0) as nft_mock,
+        ):
+            self.assertEqual(foomuuri.command_counter_reset(), 1)
+        warn_mock.assert_called_once_with('Unknown counter: missing')
+        nft_mock.assert_called_once_with(
+            'reset counter inet foomuuri web', print_output=False
+        )
+
+
+class TestCommandMacroAndRulesetList(_CliTestBase):
+    """Test command_macro_list() and command_ruleset_list()."""
+
+    def test_command_macro_list_filters_and_skips_templates(self):
+        """Print non-template macros and filter by macro name or value."""
+        macros = {
+            'http': ['tcp', '80'],
+            'web': ['http', 'https'],
+            '_template_internal': ['tcp', '1'],
+        }
+        cases = (
+            (['list'], ['tcp 80', 'http https'], ['_template_internal']),
+            (
+                ['list', 'web'],
+                ['http https'],
+                ['tcp 80', '_template_internal'],
+            ),
+            (['list', '80'], ['tcp 80'], ['http https', '_template_internal']),
+        )
+        for params, expected, unexpected in cases:
+            with self.subTest(params=params):
+                self.state.parameters = params
+                buf = io.StringIO()
+                with (
+                    mock.patch('foomuuri.read_config', return_value={}),
+                    mock.patch(
+                        'foomuuri.parse_config_macros', return_value=macros
+                    ),
+                    mock.patch('sys.stdout', buf),
+                ):
+                    self.assertEqual(foomuuri.command_macro_list(), 0)
+                out = buf.getvalue()
+                for item in expected:
+                    self.assertIn(item, out)
+                for item in unexpected:
+                    self.assertNotIn(item, out)
+
+    def test_command_ruleset_list_full_and_zonepairs(self):
+        """List full ruleset or selected IPv4/IPv6 zone-zone chains."""
+        self.state.parameters = ['list']
+        with (
+            mock.patch('foomuuri.minimal_config') as min_mock,
+            mock.patch('foomuuri.nft_command', return_value=0) as nft_mock,
+        ):
+            self.assertEqual(foomuuri.command_ruleset_list(), 0)
+        min_mock.assert_called_once_with(require_etc_config=False)
+        nft_mock.assert_called_once_with('list ruleset')
+
+        self.state.parameters = ['list', 'public-lan', 'bad-zone']
+        with (
+            mock.patch('foomuuri.minimal_config', return_value={}),
+            mock.patch(
+                'foomuuri.parse_config_zones',
+                return_value={'public': [], 'lan': []},
+            ),
+            mock.patch('foomuuri.warning') as warn_mock,
+            mock.patch('foomuuri.nft_command', return_value=0) as nft_mock,
+        ):
+            self.assertEqual(foomuuri.command_ruleset_list(), 1)
+        warn_mock.assert_called_once_with('Unknown zone-zone: bad-zone')
+        self.assertEqual(
+            nft_mock.call_args_list,
+            [
+                mock.call('list chain inet foomuuri public-lan_4'),
+                mock.call('list chain inet foomuuri public-lan_6'),
+            ],
+        )
+
+
+class TestCommandSubcommandAndLegacyList(_CliTestBase):
+    """Test command_subcommand() and legacy command_list()."""
+
+    def test_command_subcommand_defaults_dispatch_and_help_fallback(self):
+        """Apply default subcommands, enforce min_args, and fall back."""
+        defaults = (
+            ('counter', 'command_counter_list', ['list']),
+            ('iplist', 'command_iplist_status', ['status']),
+            ('macro', 'command_macro_list', ['list']),
+            ('ruleset', 'command_ruleset_list', ['list']),
+        )
+        for cmd, handler_name, expected_params in defaults:
+            with self.subTest(cmd=cmd):
+                self.state.command = cmd
+                self.state.parameters = []
+                with mock.patch(
+                    f'foomuuri.{handler_name}', return_value=7
+                ) as handler_mock:
+                    self.assertEqual(foomuuri.command_subcommand(), 7)
+                handler_mock.assert_called_once_with()
+                self.assertEqual(self.state.parameters, expected_params)
+
+        # Too few args for iplist add -> command_help()
+        self.state.command = 'iplist'
+        self.state.parameters = ['add', '@ban']
+        with mock.patch('foomuuri.command_help', return_value=1) as help_mock:
+            self.assertEqual(foomuuri.command_subcommand(), 1)
+        help_mock.assert_called_once_with()
+
+        # Enough args for iplist add -> command_iplist_add()
+        self.state.parameters = ['add', '@ban', '10.0.0.1']
+        with mock.patch(
+            'foomuuri.command_iplist_add', return_value=0
+        ) as add_mock:
+            self.assertEqual(foomuuri.command_subcommand(), 0)
+        add_mock.assert_called_once_with()
+
+        # Unknown subcommand -> command_help()
+        self.state.command = 'ruleset'
+        self.state.parameters = ['unknown']
+        with mock.patch('foomuuri.command_help', return_value=1) as help_mock:
+            self.assertEqual(foomuuri.command_subcommand(), 1)
+        help_mock.assert_called_once_with()
+
+    def test_command_list_legacy_dispatch_and_warnings(self):
+        """Warn on obsolete list commands and dispatch to new handlers."""
+        cases = (
+            ([], 'command_ruleset_list', '"foomuuri ruleset list"', []),
+            (
+                ['macro', 'http'],
+                'command_macro_list',
+                '"foomuuri macro list"',
+                ['macro', 'http'],
+            ),
+            (
+                ['counter', 'web'],
+                'command_counter_list',
+                '"foomuuri counter list"',
+                ['counter', 'web'],
+            ),
+            (
+                ['public-lan'],
+                'command_ruleset_list',
+                '"foomuuri ruleset list"',
+                ['list', 'public-lan'],
+            ),
+        )
+        for params, target, expected_hint, final_params in cases:
+            with self.subTest(params=params):
+                self.state.parameters = list(params)
+                with (
+                    mock.patch('foomuuri.warning') as warn_mock,
+                    mock.patch(
+                        f'foomuuri.{target}', return_value=0
+                    ) as target_mock,
+                ):
+                    self.assertEqual(foomuuri.command_list(), 0)
+                warn_mock.assert_called_once()
+                self.assertIn(expected_hint, warn_mock.call_args.args[0])
+                target_mock.assert_called_once_with()
+                self.assertEqual(self.state.parameters, final_params)
+
+
+class TestRunCommand(_CliTestBase):
+    """Test top-level run_command() dispatch and privilege checks."""
+
+    def test_help_and_version_skip_root_and_syslog(self):
+        """Help and version commands run without syslog or root checks."""
+        for cmd in ('', 'help'):
+            with self.subTest(cmd=cmd):
+                self.state.command = cmd
+                with (
+                    mock.patch(
+                        'foomuuri.command_help', return_value=0
+                    ) as help_mock,
+                    mock.patch('foomuuri.syslog_open_or_close') as syslog_mock,
+                ):
+                    self.assertEqual(foomuuri.run_command(), 0)
+                help_mock.assert_called_once_with(error=False)
+                syslog_mock.assert_not_called()
+
+        self.state.command = 'version'
+        buf = io.StringIO()
+        with (
+            mock.patch('sys.stdout', buf),
+            mock.patch('foomuuri.syslog_open_or_close') as syslog_mock,
+        ):
+            self.assertEqual(foomuuri.run_command(), 0)
+        self.assertEqual(buf.getvalue().strip(), foomuuri.VERSION)
+        syslog_mock.assert_not_called()
+
+    def test_root_warning_unknown_extra_params_and_dispatch(self):
+        """Check non-root warning, unknown command, extra args, and return."""
+        # Non-root + unknown command
+        self.state.command = 'nonexistent'
+        with (
+            mock.patch('foomuuri.syslog_open_or_close'),
+            mock.patch('os.getuid', return_value=1000),
+            mock.patch('foomuuri.warning') as warn_mock,
+            mock.patch('foomuuri.fail', return_value=1) as fail_mock,
+        ):
+            self.assertEqual(foomuuri.run_command(), 1)
+        self.assertFalse(self.state.root_power)
+        warn_mock.assert_called_once_with('Foomuuri should be run as "root"')
+        fail_mock.assert_called_once_with('Unknown command: nonexistent')
+
+        # Extra parameters for command that forbids them -> command_help()
+        self.state.command = 'start'
+        self.state.parameters = ['unexpected']
+        with (
+            mock.patch('foomuuri.syslog_open_or_close'),
+            mock.patch('os.getuid', return_value=0),
+            mock.patch('foomuuri.warning') as warn_mock,
+            mock.patch('foomuuri.command_help', return_value=1) as help_mock,
+        ):
+            self.assertEqual(foomuuri.run_command(), 1)
+        self.assertTrue(self.state.root_power)
+        warn_mock.assert_not_called()
+        help_mock.assert_called_once_with()
+
+        # Valid command returning None normalizes to 0
+        self.state.command = 'status'
+        self.state.parameters = []
+        with (
+            mock.patch('foomuuri.syslog_open_or_close'),
+            mock.patch('os.getuid', return_value=0),
+            mock.patch(
+                'foomuuri.command_status', return_value=None
+            ) as status_mock,
+        ):
+            self.assertEqual(foomuuri.run_command(), 0)
+        status_mock.assert_called_once_with()
