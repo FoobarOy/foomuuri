@@ -1,12 +1,12 @@
 """Unit tests for daemon signal handling and PID file cleanup."""
 # pylint: disable=import-error
 
+import copy
 import os
 import pathlib
+import select
 import signal
 import tempfile
-import threading
-import time
 import types
 import unittest
 import unittest.mock
@@ -18,11 +18,17 @@ class TestMonitorSignals(unittest.TestCase):
     """Test command_monitor() signal handling and PID file cleanup."""
 
     def setUp(self):
-        """Save original signal handlers."""
+        """Save signal handlers and isolate global CONFIG and INTERNAL."""
         self.old_handlers = {
             sig: signal.getsignal(sig)
             for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
         }
+        self.config = copy.deepcopy(foomuuri.CONFIG)
+        self.internal = copy.deepcopy(foomuuri.INTERNAL)
+        self.enterContext(unittest.mock.patch('foomuuri.CONFIG', self.config))
+        self.enterContext(
+            unittest.mock.patch('foomuuri.INTERNAL', self.internal)
+        )
 
     def tearDown(self):
         """Restore original signal handlers."""
@@ -33,22 +39,23 @@ class TestMonitorSignals(unittest.TestCase):
         """SIGTERM wakes select() immediately, terminates targets, unlinks."""
         with tempfile.TemporaryDirectory() as tmpdir:
             run_dir = pathlib.PosixPath(tmpdir)
+            self.config.run_dir = run_dir
             pid_file = run_dir / 'foomuuri-monitor.pid'
             targets = {'isp1': {'proc': None, 'statistics_interval': 0}}
-
+            real_select = select.select
             sent = False
+            select_results = []
 
-            def fake_start_targets(_targets, _groups):
+            def trigger_sigterm_on_select(rlist, wlist, xlist, timeout):
                 nonlocal sent
-                # Trigger SIGTERM shortly after entering select()
                 if not sent:
                     sent = True
-                    threading.Timer(
-                        0.1, lambda: os.kill(os.getpid(), signal.SIGTERM)
-                    ).start()
+                    os.kill(os.getpid(), signal.SIGTERM)
+                ready = real_select(rlist, wlist, xlist, timeout)
+                select_results.append(ready[0])
+                return ready
 
             with (
-                unittest.mock.patch('foomuuri.CONFIG.run_dir', run_dir),
                 unittest.mock.patch(
                     'foomuuri.minimal_config', return_value={}
                 ),
@@ -61,20 +68,19 @@ class TestMonitorSignals(unittest.TestCase):
                 unittest.mock.patch('foomuuri.daemonize'),
                 unittest.mock.patch('foomuuri.verbose'),
                 unittest.mock.patch('foomuuri.notify') as mock_notify,
-                unittest.mock.patch(
-                    'foomuuri.monitor_start_targets',
-                    side_effect=fake_start_targets,
-                ),
+                unittest.mock.patch('foomuuri.monitor_start_targets'),
                 unittest.mock.patch(
                     'foomuuri.monitor_terminate_targets'
                 ) as mock_terminate,
+                unittest.mock.patch(
+                    'select.select', side_effect=trigger_sigterm_on_select
+                ),
             ):
-                t0 = time.monotonic()
                 ret = foomuuri.command_monitor()
-                elapsed = time.monotonic() - t0
 
             self.assertEqual(ret, 0)
-            self.assertLess(elapsed, 2.0)
+            self.assertEqual(len(select_results), 1)
+            self.assertEqual(len(select_results[0]), 1)  # wakeup_fd ready
             self.assertFalse(pid_file.exists())
             mock_terminate.assert_called_once_with(targets)
             mock_notify.assert_any_call('READY=1')
@@ -84,23 +90,25 @@ class TestMonitorSignals(unittest.TestCase):
         """SIGHUP reloads config and removes PID file if targets are empty."""
         with tempfile.TemporaryDirectory() as tmpdir:
             run_dir = pathlib.PosixPath(tmpdir)
+            self.config.run_dir = run_dir
             pid_file = run_dir / 'foomuuri-monitor.pid'
             targets = {'isp1': {'proc': None, 'statistics_interval': 0}}
             target_configs = [targets, {}]
             seen_pid_during_run = []
+            real_select = select.select
             sent = False
 
             def fake_start_targets(_targets, _groups):
-                nonlocal sent
                 seen_pid_during_run.append(pid_file.exists())
+
+            def trigger_sighup_on_select(rlist, wlist, xlist, timeout):
+                nonlocal sent
                 if not sent:
                     sent = True
-                    threading.Timer(
-                        0.05, lambda: os.kill(os.getpid(), signal.SIGHUP)
-                    ).start()
+                    os.kill(os.getpid(), signal.SIGHUP)
+                return real_select(rlist, wlist, xlist, timeout)
 
             with (
-                unittest.mock.patch('foomuuri.CONFIG.run_dir', run_dir),
                 unittest.mock.patch(
                     'foomuuri.minimal_config', return_value={}
                 ),
@@ -121,6 +129,9 @@ class TestMonitorSignals(unittest.TestCase):
                 unittest.mock.patch(
                     'foomuuri.monitor_terminate_targets'
                 ) as mock_terminate,
+                unittest.mock.patch(
+                    'select.select', side_effect=trigger_sighup_on_select
+                ),
             ):
                 ret = foomuuri.command_monitor()
 
@@ -137,11 +148,17 @@ class TestDbusSignals(unittest.TestCase):
     """Test command_dbus() signal handling and PID file cleanup."""
 
     def setUp(self):
-        """Save original signal handlers."""
+        """Save signal handlers and isolate global CONFIG and INTERNAL."""
         self.old_handlers = {
             sig: signal.getsignal(sig)
             for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
         }
+        self.config = copy.deepcopy(foomuuri.CONFIG)
+        self.internal = copy.deepcopy(foomuuri.INTERNAL)
+        self.enterContext(unittest.mock.patch('foomuuri.CONFIG', self.config))
+        self.enterContext(
+            unittest.mock.patch('foomuuri.INTERNAL', self.internal)
+        )
 
     def tearDown(self):
         """Restore original signal handlers."""
@@ -152,6 +169,8 @@ class TestDbusSignals(unittest.TestCase):
         """SIGTERM stops command_dbus(), tears down D-Bus, and unlinks PID."""
         with tempfile.TemporaryDirectory() as tmpdir:
             run_dir = pathlib.PosixPath(tmpdir)
+            self.config.run_dir = run_dir
+            self.config.dbus_firewalld = 'no'
             pid_file = run_dir / 'foomuuri-dbus.pid'
             seen_pid_during_run = []
 
@@ -185,8 +204,6 @@ class TestDbusSignals(unittest.TestCase):
                         'gi.repository.GLib': fake_glib,
                     },
                 ),
-                unittest.mock.patch('foomuuri.CONFIG.run_dir', run_dir),
-                unittest.mock.patch('foomuuri.CONFIG.dbus_firewalld', 'no'),
                 unittest.mock.patch(
                     'foomuuri.minimal_config', return_value={}
                 ),

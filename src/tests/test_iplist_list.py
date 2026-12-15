@@ -59,6 +59,56 @@ class TestIPListElementContains(unittest.TestCase):
         )
 
 
+class TestIterateSetElements(unittest.TestCase):
+    """Test iterate_set_elements() on realistic nft --json structures."""
+
+    def test_parses_plain_prefix_range_and_timed_elements(self):
+        """Yield (addr, expire) for plain, prefix, range, and elem objects."""
+        data = {
+            'nftables': [
+                {'metainfo': {'version': '1.1.0'}},
+                {
+                    'set': {
+                        'name': 'foo_4',
+                        'elem': [
+                            '10.0.0.1',
+                            {'prefix': {'addr': '10.0.1.0', 'len': 24}},
+                            {'range': ['10.0.2.10', '10.0.2.20']},
+                            {
+                                'elem': {
+                                    'val': {
+                                        'prefix': {
+                                            'addr': '10.0.3.0',
+                                            'len': 24,
+                                        }
+                                    },
+                                    'expires': 3661,
+                                }
+                            },
+                            {'elem': {'val': '10.0.0.2'}},
+                        ],
+                    }
+                },
+            ]
+        }
+        self.assertEqual(
+            list(foomuuri.iterate_set_elements(data)),
+            [
+                ('10.0.0.1', None),
+                ('10.0.1.0/24', None),
+                ('10.0.2.10-10.0.2.20', None),
+                ('10.0.3.0/24', 3661),
+                ('10.0.0.2', None),
+            ],
+        )
+
+    def test_empty_or_none_yields_nothing(self):
+        """None or empty nftables structures yield no elements."""
+        for data in (None, {}, {'nftables': []}, {'nftables': [{'set': {}}]}):
+            with self.subTest(data=data):
+                self.assertEqual(list(foomuuri.iterate_set_elements(data)), [])
+
+
 @mock.patch(
     'foomuuri.INTERNAL', new_callable=lambda: copy.deepcopy(BASE_INTERNAL)
 )
@@ -66,36 +116,58 @@ class TestCommandIPListList(unittest.TestCase):
     """Test command_iplist_list() filtering and rc."""
 
     @staticmethod
-    def run_command(INTERNAL, parameters, elements):
+    def run_command(INTERNAL, parameters, elements, table_mock=None):
         """Run command with mocked configuration and nft output."""
         INTERNAL.parameters = parameters
         data = {'nftables': [{'set': {'elem': elements}}]}
+        print_mock = table_mock if table_mock is not None else mock.MagicMock()
         with (
             mock.patch('foomuuri.minimal_config', return_value={}),
             mock.patch(
                 'foomuuri.parse_config_iplist', return_value={'@foo': {}}
             ),
             mock.patch('foomuuri.nft_json', side_effect=[data, {}]),
-            mock.patch('foomuuri.print_table'),
+            mock.patch('foomuuri.print_table', print_mock),
         ):
             return foomuuri.command_iplist_list()
 
     def test_matching_needle_returns_success(self, INTERNAL):
-        """Return 0 when needle matches an element."""
+        """Return 0 when needle matches a realistic nft prefix/range elem."""
+        table_mock = mock.MagicMock()
+        elements = [
+            {
+                'elem': {
+                    'val': {'prefix': {'addr': '10.0.0.0', 'len': 24}},
+                    'expires': 65,
+                }
+            },
+            {'range': ['192.0.2.10', '192.0.2.20']},
+        ]
         self.assertEqual(
             self.run_command(
                 INTERNAL,
                 ['list', '@foo', '10.0.0.99/24'],
-                ['10.0.0.0/24'],
+                elements,
+                table_mock=table_mock,
             ),
             0,
+        )
+        table_mock.assert_called_once_with(
+            data=[
+                ('Iplist', 'IPAddress', 'Timeout'),
+                ('@foo', '10.0.0.0/24', '1m05s'),
+            ],
+            align='<<>',
+            header=True,
         )
 
     def test_nonmatching_needle_returns_error(self, INTERNAL):
         """Return 1 when no element contains any needle."""
         self.assertEqual(
             self.run_command(
-                INTERNAL, ['list', '@foo', '192.0.2.1'], ['10.0.0.0/24']
+                INTERNAL,
+                ['list', '@foo', '192.0.2.1'],
+                [{'prefix': {'addr': '10.0.0.0', 'len': 24}}],
             ),
             1,
         )

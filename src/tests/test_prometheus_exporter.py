@@ -18,11 +18,16 @@ HAVE_PROMETHEUS = importlib.util.find_spec('prometheus_client') is not None
 
 def _load_exporter():
     """Load prometheus/prometheus-foomuuri-exporter as a Python module."""
+    exporter_path = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / 'prometheus'
+        / 'prometheus-foomuuri-exporter'
+    )
     spec = importlib.util.spec_from_loader(
         'prometheus_foomuuri_exporter',
         importlib.machinery.SourceFileLoader(
             'prometheus_foomuuri_exporter',
-            './prometheus/prometheus-foomuuri-exporter',
+            str(exporter_path),
         ),
     )
     if (
@@ -79,30 +84,50 @@ class TestMonitorCollector(unittest.TestCase):
         self.assertAlmostEqual(ping['target', 'isp1'], 0.02)
 
     def test_malformed_or_missing_keys_do_not_crash(self):
-        """Missing keys or bad JSON shapes do not raise exceptions."""
-        bad_payloads = [
-            '[]',
-            json.dumps(
-                {
-                    'broken_entry': 'not-a-dict',
-                    'missing_type': {'state': True, 'time': [10.0]},
-                    'missing_state_and_time': {'type': 'target'},
-                    'bad_time_values': {
-                        'type': 'target',
-                        'state': False,
-                        'time': ['oops', True, 10.0, None],
-                    },
-                }
-            ),
-        ]
+        """Malformed entries are skipped and non-numeric pings are excluded."""
+        mixed_payload = {
+            'broken_entry': 'not-a-dict',
+            'missing_type': {'state': True, 'time': [10.0]},
+            'missing_state_and_time': {'type': 'target'},
+            'bad_time_values': {
+                'type': 'target',
+                'state': False,
+                'time': ['oops', True, 10.0, None],
+            },
+        }
         with tempfile.TemporaryDirectory() as tmpdir:
             stat_file = pathlib.Path(tmpdir) / 'monitor.statistics'
-            for payload in bad_payloads:
-                stat_file.write_text(payload, encoding='utf-8')
-                collector = EXPORTER.MonitorCollector(
-                    types.SimpleNamespace(statistics_file=str(stat_file))
-                )
-                self.assertIsInstance(list(collector.collect()), list)
+            collector = EXPORTER.MonitorCollector(
+                types.SimpleNamespace(statistics_file=str(stat_file))
+            )
+
+            # Non-dict JSON root yields no metrics
+            stat_file.write_text('[]', encoding='utf-8')
+            self.assertEqual(list(collector.collect()), [])
+
+            # Mixed valid/invalid entries filter out bad entries and bools/strs
+            stat_file.write_text(json.dumps(mixed_payload), encoding='utf-8')
+            metrics = {m.name: m.samples for m in collector.collect()}
+
+        up = {
+            (s.labels['type'], s.labels['name']): s.value
+            for s in metrics['foomuuri_monitor_up']
+        }
+        self.assertEqual(up, {('target', 'bad_time_values'): 0})
+
+        loss = {
+            (s.labels['type'], s.labels['name']): s.value
+            for s in metrics['foomuuri_monitor_packet_loss_ratio']
+        }
+        self.assertEqual(list(loss), [('target', 'bad_time_values')])
+        self.assertAlmostEqual(loss['target', 'bad_time_values'], 0.25)
+
+        ping = {
+            (s.labels['type'], s.labels['name']): s.value
+            for s in metrics['foomuuri_monitor_ping_seconds']
+        }
+        self.assertEqual(list(ping), [('target', 'bad_time_values')])
+        self.assertAlmostEqual(ping['target', 'bad_time_values'], 0.01)
 
 
 @unittest.skipUnless(HAVE_PROMETHEUS, 'prometheus_client not installed')
