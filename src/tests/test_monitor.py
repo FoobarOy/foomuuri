@@ -254,6 +254,91 @@ class TestParseConfigMonitor(unittest.TestCase):
                         f'f:2: Invalid value: down_interval {bad}'
                     )
 
+    def test_target_missing_command_and_threshold_checks(self):
+        """Reject missing command or threshold > history_size; warn on loop."""
+        with (
+            unittest.mock.patch(
+                'foomuuri.fail', side_effect=SystemExit
+            ) as mock_fail,
+            self.assertRaises(SystemExit),
+        ):
+            foomuuri.parse_config_targets(
+                {'target isp1': [('f:1: ', ['history_size', '10'])]}
+            )
+        mock_fail.assert_called_once_with(
+            'f:1: Missing "command" keyword in "target isp1"'
+        )
+
+        for key in (
+            'consecutive_down',
+            'consecutive_up',
+            'history_down',
+            'history_up',
+        ):
+            with self.subTest(key=key):
+                cfg = {
+                    'target isp1': [
+                        ('f:1: ', ['command', 'fping', '8.8.4.4']),
+                        ('f:2: ', ['history_size', '100']),
+                        ('f:3: ', [key, '101']),
+                    ]
+                }
+                with (
+                    unittest.mock.patch(
+                        'foomuuri.fail', side_effect=SystemExit
+                    ) as mock_fail,
+                    self.assertRaises(SystemExit),
+                ):
+                    foomuuri.parse_config_targets(cfg)
+                self.assertIn(
+                    f'{key} is larger than history_size',
+                    mock_fail.call_args.args[0],
+                )
+
+        # history_size 10 - history_up 6 >= history_down 4 -> loop warning
+        cfg = {
+            'target isp1': [
+                ('f:1: ', ['command', 'fping', '8.8.4.4']),
+                ('f:2: ', ['history_size', '10']),
+                ('f:3: ', ['history_up', '6']),
+                ('f:4: ', ['history_down', '4']),
+                ('f:5: ', ['consecutive_up', '2']),
+                ('f:6: ', ['consecutive_down', '2']),
+            ]
+        }
+        with unittest.mock.patch('foomuuri.warning') as mock_warn:
+            foomuuri.parse_config_targets(cfg)
+        mock_warn.assert_called_once()
+        self.assertIn('Possible up-down loop', mock_warn.call_args.args[0])
+
+    def test_group_missing_or_undefined_target(self):
+        """Reject group{} without target or referencing unknown target."""
+        with (
+            unittest.mock.patch(
+                'foomuuri.fail', side_effect=SystemExit
+            ) as mock_fail,
+            self.assertRaises(SystemExit),
+        ):
+            foomuuri.parse_config_groups(
+                {'group isp': [('f:1: ', ['down_interval', '60'])]}, {}
+            )
+        mock_fail.assert_called_once_with(
+            'f:1: Missing "target" keyword in "group isp"'
+        )
+
+        with (
+            unittest.mock.patch(
+                'foomuuri.fail', side_effect=SystemExit
+            ) as mock_fail,
+            self.assertRaises(SystemExit),
+        ):
+            foomuuri.parse_config_groups(
+                {'group isp': [('f:2: ', ['target', 'ghost'])]}, {'isp1': {}}
+            )
+        mock_fail.assert_called_once_with(
+            'f:2: Undefined target "ghost" in "group isp"'
+        )
+
 
 class TestMonitorMonotonicTimers(unittest.TestCase):
     """Test monitor timers use time.monotonic()."""
@@ -346,3 +431,341 @@ class TestMonitorMonotonicTimers(unittest.TestCase):
             self.assertLessEqual(
                 targets['isp1']['proc_restart'], after_err + 30
             )
+
+
+class TestMonitorParseLine(unittest.TestCase):
+    """Test monitor_parse_line() across supported command output formats."""
+
+    @staticmethod
+    def _make_targets(statistics_size=5):
+        """Return minimal targets dict for monitor_parse_line()."""
+        return {
+            'isp1': {
+                'time': [],
+                'statistics_size': statistics_size,
+            }
+        }
+
+    def test_parses_ok_error_icmp_squiet_and_interval_lines(self):
+        """Parse OK/ERROR, ICMP Unreachable, fping --squiet and --interval."""
+        cases = (
+            ('OK', True, 1),
+            ('ERROR', False, None),
+            (
+                'ICMP Unreachable (Communication Administratively Prohibited)',
+                False,
+                None,
+            ),
+            (
+                '8.8.4.4 : xmt/rcv/%loss = 1/1/0%, min/avg/max = 10/11/12.5',
+                True,
+                12.5,
+            ),
+            ('8.8.4.4 : xmt/rcv/%loss = 1/0/100%', False, None),
+            (
+                '8.8.4.4 : [0], 64 bytes, 14.5 ms (14.5 avg, 0% loss)',
+                True,
+                14.5,
+            ),
+            (
+                '8.8.4.4 : [1], timed out (NaN avg, 100% loss)',
+                False,
+                None,
+            ),
+        )
+        for line, expected_state, expected_ms in cases:
+            with self.subTest(line=line):
+                targets = self._make_targets()
+                with (
+                    unittest.mock.patch('foomuuri.verbose'),
+                    unittest.mock.patch(
+                        'foomuuri.monitor_update_target'
+                    ) as upd_mock,
+                ):
+                    foomuuri.monitor_parse_line(targets, {}, 'isp1', line)
+                upd_mock.assert_called_once_with(
+                    targets, {}, 'isp1', expected_state
+                )
+                self.assertEqual(targets['isp1']['time'], [expected_ms])
+
+    def test_ignores_unmatched_and_zero_xmt_lines(self):
+        """Ignore 0/0/0% squiet lines and unrelated output."""
+        for line in (
+            '8.8.4.4 : xmt/rcv/%loss = 0/0/0%',
+            'unrelated log output',
+        ):
+            with self.subTest(line=line):
+                targets = self._make_targets()
+                with (
+                    unittest.mock.patch('foomuuri.verbose'),
+                    unittest.mock.patch(
+                        'foomuuri.monitor_update_target'
+                    ) as upd_mock,
+                ):
+                    foomuuri.monitor_parse_line(targets, {}, 'isp1', line)
+                upd_mock.assert_not_called()
+                self.assertEqual(targets['isp1']['time'], [])
+
+    def test_statistics_size_caps_recorded_times(self):
+        """Keep only the newest statistics_size timing samples."""
+        targets = self._make_targets(statistics_size=2)
+        with (
+            unittest.mock.patch('foomuuri.verbose'),
+            unittest.mock.patch('foomuuri.monitor_update_target'),
+        ):
+            for ms in ('1.0', '2.0', '3.0'):
+                line = (
+                    f'8.8.4.4 : xmt/rcv/%loss = 1/1/0%, min/avg/max = 1/1/{ms}'
+                )
+                foomuuri.monitor_parse_line(targets, {}, 'isp1', line)
+        self.assertEqual(targets['isp1']['time'], [2.0, 3.0])
+
+
+class TestMonitorStateMachine(unittest.TestCase):
+    """Test monitor_update_target() and monitor_update_groups()."""
+
+    def test_update_target_startup_and_hysteresis(self):
+        """Verify startup event, UP->DOWN (OR), down_interval, DOWN->UP."""
+        targets = {
+            'isp1': {
+                'state': True,
+                'history_size': 4,
+                'history_up': 3,
+                'history_down': 3,
+                'consecutive_up': 2,
+                'consecutive_down': 2,
+            }
+        }
+        with (
+            unittest.mock.patch('foomuuri.monitor_state_command') as cmd_mock,
+            unittest.mock.patch('foomuuri.monitor_down_interval') as int_mock,
+        ):
+            # Startup reply initializes history and fires initial event
+            foomuuri.monitor_update_target(targets, {}, 'isp1', True)
+            self.assertEqual(targets['isp1']['history'], [True] * 4)
+            self.assertTrue(targets['isp1']['state'])
+            self.assertEqual(cmd_mock.call_count, 1)
+
+            # Single False does not flip UP->DOWN yet
+            foomuuri.monitor_update_target(targets, {}, 'isp1', False)
+            self.assertTrue(targets['isp1']['state'])
+            self.assertEqual(cmd_mock.call_count, 1)
+
+            # Second consecutive False hits consecutive_down=2 -> DOWN
+            foomuuri.monitor_update_target(targets, {}, 'isp1', False)
+            self.assertFalse(targets['isp1']['state'])
+            self.assertEqual(cmd_mock.call_count, 2)
+
+            # Another False while already DOWN calls monitor_down_interval
+            foomuuri.monitor_update_target(targets, {}, 'isp1', False)
+            self.assertFalse(targets['isp1']['state'])
+            int_mock.assert_called_once_with(
+                targets, {}, targets['isp1'], 'target', 'isp1'
+            )
+
+            # Two Trues satisfy consecutive_up=2, but count_up=2 < history_up=3
+            foomuuri.monitor_update_target(targets, {}, 'isp1', True)
+            foomuuri.monitor_update_target(targets, {}, 'isp1', True)
+            self.assertFalse(targets['isp1']['state'])
+            self.assertEqual(cmd_mock.call_count, 2)
+
+            # Third True satisfies both history_up=3 AND consecutive_up=2 -> UP
+            foomuuri.monitor_update_target(targets, {}, 'isp1', True)
+            self.assertTrue(targets['isp1']['state'])
+            self.assertEqual(cmd_mock.call_count, 3)
+
+    def test_update_groups_transitions_and_down_interval(self):
+        """Verify group startup, UP->DOWN, down_interval, and DOWN->UP."""
+        targets = {'t1': {'state': True}, 't2': {'state': False}}
+        groups = {'g1': {'target': ['t1', 't2']}}
+        with (
+            unittest.mock.patch('foomuuri.monitor_state_command') as cmd_mock,
+            unittest.mock.patch('foomuuri.monitor_down_interval') as int_mock,
+        ):
+            # Startup with one target up -> group becomes True and fires event
+            foomuuri.monitor_update_groups(targets, groups)
+            self.assertTrue(groups['g1']['state'])
+            self.assertEqual(cmd_mock.call_count, 1)
+
+            # All targets down -> group flips to False and fires event
+            targets['t1']['state'] = False
+            foomuuri.monitor_update_groups(targets, groups)
+            self.assertFalse(groups['g1']['state'])
+            self.assertEqual(cmd_mock.call_count, 2)
+
+            # Still down -> calls monitor_down_interval
+            foomuuri.monitor_update_groups(targets, groups)
+            int_mock.assert_called_once_with(
+                targets, groups, groups['g1'], 'group', 'g1'
+            )
+
+            # One target recovers -> group flips back to True
+            targets['t2']['state'] = True
+            foomuuri.monitor_update_groups(targets, groups)
+            self.assertTrue(groups['g1']['state'])
+            self.assertEqual(cmd_mock.call_count, 3)
+
+
+class TestMonitorHelpersAndStatistics(unittest.TestCase):
+    """Test env_cleanup, monitor_run_command, fping mangling, statistics."""
+
+    def test_env_cleanup_and_monitor_run_command(self):
+        """Sanitize env names and pass expected FOOMUURI_* environment."""
+        self.assertEqual(foomuuri.env_cleanup('my-isp-äö1!'), 'my_isp_ao1_')
+
+        targets = {
+            'my-isp': {
+                'state': True,
+                'command_up': ['/usr/local/bin/event.sh'],
+                'command_down': [],
+            }
+        }
+        groups = {'main-grp': {'state': False}}
+
+        # Empty command_down -> no-op
+        with unittest.mock.patch('foomuuri.run_program_rc') as run_mock:
+            foomuuri.monitor_run_command(
+                targets,
+                groups,
+                targets['my-isp'],
+                'target',
+                'my-isp',
+                'down',
+                'info',
+                None,
+            )
+        run_mock.assert_not_called()
+
+        # Configured command_up -> receives sanitized env dict
+        with unittest.mock.patch('foomuuri.run_program_rc') as run_mock:
+            foomuuri.monitor_run_command(
+                targets,
+                groups,
+                targets['my-isp'],
+                'target',
+                'my-isp',
+                'up',
+                'startup change',
+                '...!',
+            )
+        run_mock.assert_called_once_with(
+            ['/usr/local/bin/event.sh'],
+            env={
+                'FOOMUURI_CHANGE_TYPE': 'target',
+                'FOOMUURI_CHANGE_NAME': 'my_isp',
+                'FOOMUURI_CHANGE_STATE': 'up',
+                'FOOMUURI_CHANGE_LOG': 'startup change',
+                'FOOMUURI_CHANGE_HISTORY': '...!',
+                'FOOMUURI_ALL_TARGET': 'my_isp',
+                'FOOMUURI_ALL_GROUP': 'main_grp',
+                'FOOMUURI_TARGET_my_isp': 'up',
+                'FOOMUURI_GROUP_main_grp': 'down',
+            },
+        )
+
+    def test_mangle_fping_command_variants_and_warning(self):
+        """Mangle fping options and warn on squiet/interval mismatch."""
+        cases = (
+            (['curl', 'https://example.com'], ['curl', 'https://example.com']),
+            (
+                ['fping', '8.8.4.4'],
+                [
+                    'fping',
+                    '--loop',
+                    '--squiet=1',
+                    '--interval=1000',
+                    '8.8.4.4',
+                ],
+            ),
+            (
+                ['fping', '--squiet=2', '8.8.4.4'],
+                [
+                    'fping',
+                    '--loop',
+                    '--interval=2000',
+                    '--squiet=2',
+                    '8.8.4.4',
+                ],
+            ),
+            (
+                ['fping', '--interval=3000', '8.8.4.4'],
+                [
+                    'fping',
+                    '--loop',
+                    '--squiet=3',
+                    '--interval=3000',
+                    '8.8.4.4',
+                ],
+            ),
+            (
+                ['fping', '--interval=500', '--loop', '8.8.4.4'],
+                ['fping', '--interval=500', '--loop', '8.8.4.4'],
+            ),
+        )
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                self.assertEqual(
+                    foomuuri.mangle_fping_command('isp1', {'command': raw}),
+                    expected,
+                )
+
+        with unittest.mock.patch('foomuuri.warning') as warn_mock:
+            foomuuri.mangle_fping_command(
+                'isp1',
+                {
+                    'command': [
+                        'fping',
+                        '--squiet=2',
+                        '--interval=1000',
+                        '1.1.1.1',
+                    ]
+                },
+            )
+        warn_mock.assert_called_once()
+        self.assertIn(
+            'Mismatching "--squiet" and "--interval"',
+            warn_mock.call_args.args[0],
+        )
+
+    def test_monitor_write_statistics_saves_groups_and_targets(self):
+        """Serialize both group and target statistics to monitor stats file."""
+        targets = {
+            'isp1': {
+                'consecutive_up': 20,
+                'consecutive_down': 10,
+                'history_up': 80,
+                'history_down': 30,
+                'state': True,
+                'history': [True, False],
+                'time': [12.5, None],
+            }
+        }
+        groups = {'grp1': {'target': ['isp1'], 'state': True}}
+        with unittest.mock.patch('foomuuri.save_file') as save_mock:
+            foomuuri.monitor_write_statistics(targets, groups)
+        save_mock.assert_called_once()
+        self.assertEqual(
+            save_mock.call_args.args,
+            (
+                foomuuri.state_file('monitor_statistics_file'),
+                {
+                    'grp1': {
+                        'type': 'group',
+                        'target': ['isp1'],
+                        'state': True,
+                        'history': [],
+                        'time': [],
+                    },
+                    'isp1': {
+                        'type': 'target',
+                        'consecutive_up': 20,
+                        'consecutive_down': 10,
+                        'history_up': 80,
+                        'history_down': 30,
+                        'state': True,
+                        'history': [True, False],
+                        'time': [12.5, None],
+                    },
+                },
+            ),
+        )
