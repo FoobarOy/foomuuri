@@ -254,19 +254,26 @@ class TestParseConfigMonitor(unittest.TestCase):
                         f'f:2: Invalid value: down_interval {bad}'
                     )
 
-    def test_target_missing_command_and_threshold_checks(self):
-        """Reject missing command or threshold > history_size; warn on loop."""
+    def _assert_fail(self, func, *args) -> str:
+        """Call func(*args), assert it invokes fail(), and return message."""
         with (
             unittest.mock.patch(
                 'foomuuri.fail', side_effect=SystemExit
-            ) as mock_fail,
+            ) as fail_mock,
             self.assertRaises(SystemExit),
         ):
-            foomuuri.parse_config_targets(
-                {'target isp1': [('f:1: ', ['history_size', '10'])]}
-            )
-        mock_fail.assert_called_once_with(
-            'f:1: Missing "command" keyword in "target isp1"'
+            func(*args)
+        fail_mock.assert_called_once()
+        return fail_mock.call_args.args[0]
+
+    def test_target_missing_command_and_threshold_checks(self):
+        """Reject missing command or threshold > history_size; warn on loop."""
+        msg = self._assert_fail(
+            foomuuri.parse_config_targets,
+            {'target isp1': [('f:1: ', ['history_size', '10'])]},
+        )
+        self.assertEqual(
+            msg, 'f:1: Missing "command" keyword in "target isp1"'
         )
 
         for key in (
@@ -283,17 +290,8 @@ class TestParseConfigMonitor(unittest.TestCase):
                         ('f:3: ', [key, '101']),
                     ]
                 }
-                with (
-                    unittest.mock.patch(
-                        'foomuuri.fail', side_effect=SystemExit
-                    ) as mock_fail,
-                    self.assertRaises(SystemExit),
-                ):
-                    foomuuri.parse_config_targets(cfg)
-                self.assertIn(
-                    f'{key} is larger than history_size',
-                    mock_fail.call_args.args[0],
-                )
+                msg = self._assert_fail(foomuuri.parse_config_targets, cfg)
+                self.assertIn(f'{key} is larger than history_size', msg)
 
         # history_size 10 - history_up 6 >= history_down 4 -> loop warning
         cfg = {
@@ -313,31 +311,19 @@ class TestParseConfigMonitor(unittest.TestCase):
 
     def test_group_missing_or_undefined_target(self):
         """Reject group{} without target or referencing unknown target."""
-        with (
-            unittest.mock.patch(
-                'foomuuri.fail', side_effect=SystemExit
-            ) as mock_fail,
-            self.assertRaises(SystemExit),
-        ):
-            foomuuri.parse_config_groups(
-                {'group isp': [('f:1: ', ['down_interval', '60'])]}, {}
-            )
-        mock_fail.assert_called_once_with(
-            'f:1: Missing "target" keyword in "group isp"'
+        msg = self._assert_fail(
+            foomuuri.parse_config_groups,
+            {'group isp': [('f:1: ', ['down_interval', '60'])]},
+            {},
         )
+        self.assertEqual(msg, 'f:1: Missing "target" keyword in "group isp"')
 
-        with (
-            unittest.mock.patch(
-                'foomuuri.fail', side_effect=SystemExit
-            ) as mock_fail,
-            self.assertRaises(SystemExit),
-        ):
-            foomuuri.parse_config_groups(
-                {'group isp': [('f:2: ', ['target', 'ghost'])]}, {'isp1': {}}
-            )
-        mock_fail.assert_called_once_with(
-            'f:2: Undefined target "ghost" in "group isp"'
+        msg = self._assert_fail(
+            foomuuri.parse_config_groups,
+            {'group isp': [('f:2: ', ['target', 'ghost'])]},
+            {'isp1': {}},
         )
+        self.assertEqual(msg, 'f:2: Undefined target "ghost" in "group isp"')
 
 
 class TestMonitorMonotonicTimers(unittest.TestCase):
