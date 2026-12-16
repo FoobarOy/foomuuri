@@ -421,20 +421,6 @@ table inet foomuuri {
 		log prefix "internal->internal DROP " group 2 drop
 	}
 
-	set _lograte_set_4 {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
-	set _lograte_set_6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
 	set long_4 {
 		type ipv4_addr
 		size 65535

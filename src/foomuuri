@@ -2209,9 +2209,24 @@ def verify_config(config: dict, zones: Zones, rules: ZonePairRules) -> None:
             rules[szone, dzone].append(parse_rule_line(('', rule)))
 
 
-def output_rate_names(rules: ZonePairRules) -> None:
-    """Output empty saddr_rate sets to ruleset."""
+def assign_rate_names(rules: ZonePairRules) -> None:
+    """Assign anonymous _rate_set_N names to unnamed rate-limited rules."""
     counter = 1
+    for rulelist in rules.values():
+        for rule in rulelist:
+            for rate in ('saddr_rate', 'daddr_rate', 'saddr_daddr_rate'):
+                if rule[rate] and not rule[f'{rate}_name']:
+                    rule[f'{rate}_name'] = f'_rate_set_{counter}'
+                    counter += 1
+
+
+def output_rate_sets(rules: ZonePairRules) -> None:
+    """Output used saddr_rate/daddr_rate/saddr_daddr_rate sets to ruleset."""
+    used_sets = {
+        match.group(1)
+        for line in OUT
+        for match in re.finditer(r'(?:add|update) @(\S+) \{', line)
+    }
     already_added = set()
     for rulelist in rules.values():
         for rule in rulelist:
@@ -2219,18 +2234,16 @@ def output_rate_names(rules: ZonePairRules) -> None:
                 if not rule[rate]:
                     continue
 
-                # Rule with rate found. It can be pre-named or anonymous.
                 setname = rule[f'{rate}_name']
                 if setname in already_added:
-                    continue  # Pre-named and already added
-                if not setname:  # Anonymous - invent a name for it
-                    setname = rule[f'{rate}_name'] = f'_rate_set_{counter}'
-                    counter += 1
+                    continue
                 already_added.add(setname)
 
-                # Output empty sets for IPv4 and IPv6. These will have
+                # Output empty sets for used IP families. These will have
                 # one minute timeout, unless rate is specified per hour.
                 for ipv in (4, 6):
+                    if f'{setname}_{ipv}' not in used_sets:
+                        continue
                     out(f'set {setname}_{ipv} {{')
                     if rate == 'saddr_daddr_rate':
                         out(f'type ipv{ipv}_addr . ipv{ipv}_addr')
@@ -3666,6 +3679,8 @@ def output_logrates() -> None:
 
     # Output empty lograte sets used by "foomuuri { log_rate }".
     for ipv in (4, 6):
+        if not any(f'@_lograte_set_{ipv} ' in line for line in OUT):
+            continue
         out(f'set _lograte_set_{ipv} {{')
         out(f'type ipv{ipv}_addr')
         out(f'size {CONFIG.set_size}')
@@ -3989,7 +4004,7 @@ def command_start() -> int:
 
     # Generate output
     output_header(chain_rules)
-    output_rate_names(rules)
+    assign_rate_names(rules)
     output_zone_vmaps(zones, rules)
     output_zone2zone_rules(rules, zonemap)
     output_special_chains(chain_rules)
@@ -3997,6 +4012,7 @@ def command_start() -> int:
     optimize_final_rules()
     optimize_accepts()
     output_logrates()
+    output_rate_sets(rules)
     output_iplist_sets(iplists)
     output_named_counters(rules, chain_rules)
     output_helpers()

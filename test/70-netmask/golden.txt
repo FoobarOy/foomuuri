@@ -93,48 +93,6 @@ table inet foomuuri {
 		drop
 	}
 
-	set _rate_set_1_4 {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
-	set _rate_set_1_6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
-	set _rate_set_2_4 {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
-	set _rate_set_2_6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
-	set _rate_set_3_4 {
-		type ipv4_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
-	set _rate_set_3_6 {
-		type ipv6_addr
-		size 65535
-		flags dynamic,timeout
-		timeout 1m
-	}
-
 	map input_zones {
 		type ifname : verdict
 		elements = {
@@ -317,6 +275,48 @@ table inet foomuuri {
 	}
 
 	set _lograte_set_6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_1_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_1_6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_2_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_2_6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_3_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_3_6 {
 		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
