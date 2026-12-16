@@ -154,7 +154,7 @@ table inet foomuuri {
 		ip6 dscp 1 accept
 		ip6 saddr ff00::2 ip6 dscp 3 accept
 		ip6 dscp 0x38 drop
-		ip6 dscp != 0x20 jump lograte_3
+		ip6 dscp != 0x20 jump lograte_2
 		tcp dport 22 ip6 dscp cs1 accept
 		ip6 dscp != { cs1, cs2 } accept
 		ip6 dscp { af11, af12, af13, af21, af22, af23, af31, af32, af33, af41, af42, af43, cs0, cs1, cs2, cs3, cs4, cs5, cs6, cs7, ef } accept
@@ -269,7 +269,7 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain lograte_3 {
+	chain lograte_2 {
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}

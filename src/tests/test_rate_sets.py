@@ -61,19 +61,64 @@ class TestRateAndLograteSets(unittest.TestCase):
         self.assertEqual(self.out.count('set shared_4 {'), 1)
         self.assertNotIn('set shared_6 {', self.out)
 
-    def test_logrates_emit_only_referenced_lograte_sets(self):
-        """Emit _lograte_set_{4,6} only when referenced in OUT or logrates."""
+    def test_logrates_emit_only_referenced_chains_and_sets(self):
+        """Emit lograte chains and _lograte_set_{4,6} only when referenced."""
         foomuuri.output_logrates()
         self.assertNotIn('set _lograte_set_4 {', self.out)
         self.assertNotIn('set _lograte_set_6 {', self.out)
 
+        self.out.append('tcp dport 22 jump lograte_1')
         self.state.logrates = {
             'lograte_1': (
                 'update @_lograte_set_6 { ip6 saddr limit rate 1/s } log',
                 'drop',
-            )
+            ),
+            'lograte_2': (
+                'update @_lograte_set_4 { ip saddr limit rate 1/s } log',
+                'drop',
+            ),
         }
         foomuuri.output_logrates()
         self.assertIn('chain lograte_1 {', self.out)
+        self.assertNotIn('chain lograte_2 {', self.out)
         self.assertNotIn('set _lograte_set_4 {', self.out)
         self.assertIn('set _lograte_set_6 {', self.out)
+
+    def test_lograte_deduplication_and_shared_optimize_jumps(self):
+        """Deduplicate identical (log_nft, statement) and keep shared chain."""
+        r1 = foomuuri.Rule(statement='drop', log='')
+        r2 = foomuuri.Rule(statement='drop', log='')
+        r3 = foomuuri.Rule(statement='accept', log='')
+
+        s1 = foomuuri.rule_statement('pub', 'loc', r1, 4)
+        s2 = foomuuri.rule_statement('pub', 'loc', r2, 4)
+        s3 = foomuuri.rule_statement('pub', 'loc', r3, 4)
+
+        self.assertEqual(s1, 'jump lograte_1')
+        self.assertEqual(s2, 'jump lograte_1')
+        self.assertEqual(s3, 'jump lograte_2')
+        self.assertEqual(len(self.state.logrates), 2)
+
+        # Conditional jump + unconditional jump sharing lograte_1,
+        # plus unconditional-only lograte_2.
+        self.out.extend(
+            [
+                'chain pub-loc_4 {',
+                f'tcp dport 22 {s1}',
+                s2,
+                '}',
+                'chain other_4 {',
+                s3,
+                '}',
+            ]
+        )
+        foomuuri.optimize_jumps()
+        foomuuri.output_logrates()
+
+        # Unconditional jumps inlined; conditional lograte_1 chain still kept;
+        # fully-inlined lograte_2 chain omitted.
+        self.assertIn('tcp dport 22 jump lograte_1', self.out)
+        self.assertEqual(self.out.count('chain lograte_1 {'), 1)
+        self.assertNotIn('chain lograte_2 {', self.out)
+        self.assertIn('drop', self.out)
+        self.assertIn('accept', self.out)

@@ -2529,6 +2529,17 @@ def cgroup_match(rule: Rule) -> str:
     return f'socket cgroupv2 level {level} "{cgroup}" '
 
 
+def get_or_create_lograte(log_nft: str, statement: str) -> str:
+    """Return existing or newly allocated lograte_N chain name."""
+    entry = (log_nft, statement)
+    for logname, value in INTERNAL.logrates.items():
+        if value == entry:
+            return logname
+    logname = f'lograte_{len(INTERNAL.logrates) + 1}'
+    INTERNAL.logrates[logname] = entry
+    return logname
+
+
 def rule_statement(
     szone: str,
     dzone: str,
@@ -2605,9 +2616,10 @@ def rule_statement(
             )
             if statement == 'continue':
                 return f'{prefix}{rate}{log_nft}'
-            logname = f'lograte_{len(INTERNAL.logrates) + 1}'
-            INTERNAL.logrates[logname] = (f'{rate}{log_nft}', statement)
-            return f'{prefix}jump {logname}'
+            return (
+                f'{prefix}jump '
+                f'{get_or_create_lograte(f"{rate}{log_nft}", statement)}'
+            )
         prefix += f'{log_nft} '
 
     return prefix + statement
@@ -3653,7 +3665,7 @@ def optimize_jumps() -> None:
         line = OUT[linenum]
         if line.startswith('jump lograte_'):
             logname = line.split()[1]
-            log_nft, statement = INTERNAL.logrates.pop(logname)
+            log_nft, statement = INTERNAL.logrates[logname]
             OUT[linenum] = log_nft
             OUT.insert(linenum + 1, statement)
         linenum += 1
@@ -3671,7 +3683,14 @@ def optimize_final_rules() -> None:
 
 def output_logrates() -> None:
     """Output non-optimized lograte entries as chains."""
+    used_chains = {
+        match.group(1)
+        for line in OUT
+        for match in re.finditer(r'\b(?:jump|goto) (lograte_\d+)\b', line)
+    }
     for logname, (log_nft, statement) in INTERNAL.logrates.items():
+        if logname not in used_chains:
+            continue
         out(f'chain {logname} {{')
         out(log_nft)
         out(statement)
