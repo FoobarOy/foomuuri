@@ -98,3 +98,135 @@ class TestOptimizeAccepts(unittest.TestCase):
                 '}',
             ],
         )
+
+    def test_side_effect_rules_act_as_barriers(self):
+        """Never hoist merged rules above side-effecting/stateful rules."""
+        pfx = 'ip saddr 10.0.0.1 tcp dport 80'
+        side_effect_rules = (
+            f'{pfx} counter accept',
+            f'{pfx} counter name "web" accept',
+            f'{pfx} log prefix "WEB " level info accept',
+            f'{pfx} meta mark set 0x1 ct mark set meta mark accept',
+            f'{pfx} meta priority set "1:2" accept',
+            f'{pfx} add @banned_4 {{ ip saddr }} accept',
+            f'{pfx} update @_rate_0_4 {{ ip saddr limit rate 1/s }} accept',
+            f'{pfx} delete @knock_4 {{ ip saddr }} accept',
+            f'{pfx} limit rate 5/second accept',
+            f'{pfx} tproxy ip to 127.0.0.1:8080 accept',
+            f'{pfx} ct count over 5 accept',
+            f'{pfx} ct bytes > 1024 accept',
+            f'{pfx} meta random < 1000 accept',
+            'iif 0 tcp dport 80 accept',
+            'tcp dport 80 future_nft_action 1 accept',
+        )
+        for barrier in side_effect_rules:
+            with self.subTest(barrier=barrier):
+                lines = [
+                    'chain test_4 {',
+                    'tcp dport 22 accept',
+                    'tcp dport 25 accept',
+                    barrier,
+                    'tcp dport 80 accept',
+                    'tcp dport 443 accept',
+                    '}',
+                ]
+                self.assertEqual(
+                    self._optimize(lines),
+                    [
+                        'chain test_4 {',
+                        'tcp dport { 22, 25 } accept',
+                        barrier,
+                        'tcp dport { 443, 80 } accept',
+                        '}',
+                    ],
+                )
+
+    def test_merges_shared_prefix_suffix_and_drop_reject_blocks(self):
+        """Merge shared prefix/suffix port rules for accept/drop/reject."""
+        rej = 'reject with icmpx admin-prohibited'
+        lines = [
+            'chain test_4 {',
+            'ip saddr 10.0.0.1 tcp dport 80 accept',
+            'ip saddr 10.0.0.2 tcp dport 22 accept',
+            'ip saddr 10.0.0.1 tcp dport 443 accept',
+            'tcp dport 8080 meta skuid "root" accept',
+            'tcp dport 8443 meta skuid "root" accept',
+            'tcp dport 135 drop',
+            'tcp dport 139 drop',
+            'tcp dport 445 drop',
+            f'ip saddr 192.0.2.1 tcp dport 25 {rej}',
+            f'ip saddr 192.0.2.1 tcp dport 587 {rej}',
+            'ip saddr 192.0.2.1 tcp dport 465 reject with tcp reset',
+            '}',
+        ]
+        self.assertEqual(
+            self._optimize(lines),
+            [
+                'chain test_4 {',
+                'ip saddr 10.0.0.1 tcp dport { 443, 80 } accept',
+                'ip saddr 10.0.0.2 tcp dport 22 accept',
+                'tcp dport { 8080, 8443 } meta skuid "root" accept',
+                'tcp dport { 135, 139, 445 } drop',
+                f'ip saddr 192.0.2.1 tcp dport {{ 25, 587 }} {rej}',
+                'ip saddr 192.0.2.1 tcp dport 465 reject with tcp reset',
+                '}',
+            ],
+        )
+
+    def test_quoted_keywords_and_icmp_redirect_stay_pure(self):
+        """Quoted side-effect words and icmp redirect are pure matchers."""
+        lines = [
+            'chain test_4 {',
+            'tcp dport 80 meta skuid "counter" accept',
+            'tcp dport 443 meta skuid "counter" accept',
+            'icmp type redirect accept',
+            'icmp type redirect accept',
+            'tcp dport 22 accept',
+            '}',
+        ]
+        self.assertEqual(
+            self._optimize(lines),
+            [
+                'chain test_4 {',
+                'tcp dport 22 accept',
+                'tcp dport { 443, 80 } meta skuid "counter" accept',
+                'icmp type redirect accept',
+                '}',
+            ],
+        )
+
+    def test_preserves_multiline_braces_vmaps_negations_and_strips_continue(
+        self,
+    ):
+        """Keep multiline sets, vmaps, != comparisons; drop bare continue."""
+        lines = [
+            'chain allow_icmp_4 {',
+            'icmp type {',
+            'destination-unreachable,',
+            '} accept',
+            'tcp dport 22 accept',
+            'continue',
+            'tcp dport 80 accept',
+            'tcp dport != 23 accept',
+            'ct state vmap {',
+            'established : accept,',
+            '}',
+            'accept',
+            '}',
+        ]
+        self.assertEqual(
+            self._optimize(lines),
+            [
+                'chain allow_icmp_4 {',
+                'icmp type {',
+                'destination-unreachable,',
+                '} accept',
+                'tcp dport { 22, 80 } accept',
+                'tcp dport != 23 accept',
+                'ct state vmap {',
+                'established : accept,',
+                '}',
+                'accept',
+                '}',
+            ],
+        )

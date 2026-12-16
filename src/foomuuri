@@ -3478,7 +3478,7 @@ def output_header(chain_rules: SpecialChainRules) -> None:
     out('}')
 
 
-# Rules starting with these matchers can be merged.
+# Rules starting with these matchers are ordered first when merged.
 # List them in preferred order.
 MERGES = [
     'fib daddr type multicast udp dport',
@@ -3489,73 +3489,145 @@ MERGES = [
     'tcp sport',
 ]
 
+RULE_VERDICT_RE = re.compile(  # Line ends with "accept|drop|reject"
+    r'^(.+?)\s+(accept|drop|'
+    r'reject(?: with (?:icmp|icmpv6|icmpx|tcp)(?: type)? [a-z0-9-]+)?)$'
+)
 
-def merge_accepts(accepts: list[str], linenum: int) -> int:
-    """Sort and merge found accept rules."""
-    merge: dict[str, set[str]] = {key: set() for key in MERGES[::-1]}
-    ret = 0
-    for accept in accepts:
-        for key, ports in merge.items():
-            # Check if accept line is:
-            # "tcp dport number accept"
-            # "tcp dport { number, number } accept"
-            # "tcp dport number-number accept"
-            regex = f'{key} (\\{{ )?([-\\d, ]+)( \\}})? accept'
-            match = re.fullmatch(regex, accept)
-            if match:  # Add "22" from "tcp dport 22 accept" to merged
-                ports.update(
-                    item.strip() for item in match.group(2).split(',')
+RULE_PORT_RE = re.compile(  # tcp/udp sport/dport
+    r'^(.*\s|)((?:tcp|udp) [sd]port) '
+    r'(\d+(?:-\d+)?|\{ \d+(?:-\d+)?(?:, \d+(?:-\d+)?)* \})'
+    r'(\s.*)?$'
+)
+
+
+def _compile_pure_matchers_re() -> re.Pattern[str]:
+    """Compile allowlist of stateless, side-effect-free matchers.
+
+    For example "log", "counter" and "iplist_add" have side-effects
+    and can't be optimized.
+    """
+    tok = r'(?:"[^"]*"|@?[A-Za-z0-9_.:/*+-]+)'
+    val = rf'(?:{tok}|\{{\s*{tok}(?:\s*,\s*{tok})*\s*\}})'
+    num = r'(?:0x[0-9a-fA-F]+|\d+)'
+    cmp_op = r'(?:(?:==|!=|<=|>=|<|>)\s+)?'
+    ip_mask = r'(?:&\s+[0-9a-fA-F:.]+\s+)?'
+    mark_mask = rf'(?:&\s+{num}\s+)?'
+    atom = (
+        r'(?:'
+        rf'(?:iifname|oifname)\s+{cmp_op}{val}'
+        rf'|(?:ip|ip6)\s+(?:saddr|daddr)\s+{ip_mask}{cmp_op}{val}'
+        rf'|(?:ip\s+(?:protocol|length|hdrlength|dscp)'
+        rf'|ip6\s+(?:nexthdr|length|dscp))\s+{cmp_op}{val}'
+        rf'|ether\s+(?:saddr|daddr)\s+{cmp_op}{val}'
+        rf'|(?:tcp|udp|sctp|dccp|udplite)\s+[sd]port\s+{cmp_op}{val}'
+        rf'|(?:icmp|icmpv6)\s+type\s+{cmp_op}{val}'
+        rf'|(?:ah|esp)\s+spi\s+{cmp_op}{val}'
+        rf'|(?:comp|dst|frag|hbh|mh|rt)\s+nexthdr\s+{cmp_op}{val}'
+        rf'|(?:vlan\s+id|arp\s+htype)\s+{cmp_op}{val}'
+        rf'|fib\s+daddr\s+type\s+{cmp_op}{val}'
+        rf'|meta\s+(?:ipsec|l4proto|skuid|skgid|cgroup)\s+{cmp_op}{val}'
+        rf'|meta\s+priority\s+{cmp_op}"[^"]*"'
+        rf'|meta\s+mark\s+{mark_mask}{cmp_op}{num}'
+        rf'|rt\s+ipsec\s+{cmp_op}{val}'
+        rf'|ct\s+status\s+{cmp_op}{val}'
+        rf'|ct\s+helper\s+{cmp_op}"[^"]*"'
+        rf'|socket\s+cgroupv2\s+level\s+\d+\s+{cmp_op}"[^"]*"'
+        rf'|(?:day|hour|time)\s+{cmp_op}{val}'
+        r')'
+    )
+    return re.compile(rf'^{atom}(?:\s+{atom})*$')
+
+
+RULE_PURE_MATCHERS_RE = _compile_pure_matchers_re()
+
+
+def split_pure_verdict_rule(line: str) -> tuple[str, str] | None:
+    """Return (matchers, verdict) for a side-effect-free terminal rule."""
+    if ' : ' in line or line.count('{') != line.count('}'):
+        return None
+    match = RULE_VERDICT_RE.match(line)
+    if not match:
+        return None
+    matchers, verdict = match.group(1), match.group(2)
+    if not RULE_PURE_MATCHERS_RE.fullmatch(matchers):
+        return None
+    return matchers, verdict
+
+
+def merge_accepts(rules: list[str], verdict: str, linenum: int) -> int:
+    """Deduplicate and merge pure rules sharing the same terminal verdict."""
+    if not rules:
+        return 0
+    entries: dict[tuple[str, str] | str, set[str] | None] = {
+        (key, ''): set() for key in MERGES
+    }
+    for matchers in rules:
+        if match := RULE_PORT_RE.match(matchers):
+            key = (f'{match.group(1)}{match.group(2)}', match.group(4) or '')
+            port_set = entries.get(key)
+            if port_set is None:
+                port_set = set()
+                entries[key] = port_set
+            port_set.update(
+                item.strip() for item in match.group(3).strip('{} ').split(',')
+            )
+        else:
+            entries.setdefault(matchers, None)
+
+    result = []
+    for key, port_set in entries.items():
+        if isinstance(key, tuple):
+            if port_set:
+                result.append(
+                    f'{key[0]} {single_or_set(port_set)}{key[1]} {verdict}'
                 )
-                break
-        else:  # Can't merge, output as is
-            OUT.insert(linenum + ret, accept)
-            ret += 1
+        else:
+            result.append(f'{key} {verdict}')
 
-    # Output merged accept ports in preferred order
-    for key, ports in merge.items():
-        if ports:
-            OUT.insert(linenum, f'{key} {single_or_set(ports)} accept')
-            ret += 1
-    return ret
+    OUT[linenum:linenum] = result
+    return len(result)
 
 
 def optimize_accepts() -> None:
-    """Optimize ruleset accepts.
+    """Optimize consecutive pure rules sharing the same terminal verdict.
 
-    This will change multiple accepts to single accept using set.
+    Removes no-op "continue" lines, deduplicates identical pure rules, and
+    merges rules differing only in TCP/UDP port numbers into sets without
+    crossing verdict boundaries or side-effecting rules.
     """
-    # Remove duplicate accept rules
-    already_seen = set()
-    linenum = 0
-    while linenum < len(OUT):
-        line = OUT[linenum]
-        if line in already_seen:  # Already in seen, delete from ruleset
-            del OUT[linenum]
-            continue
-        if line.endswith(' accept'):  # Add accept to seen
-            already_seen.add(line)
-        else:  # Something else, reset seen
-            already_seen = set()
-        linenum += 1
-
-    # Merge multiple "tcp daddr x accept" rules to single
-    # rule "tcp daddr { x, y, z } accept".
-    accepts = []
+    rules: list[str] = []
+    verdict = ''
     linenum = 0
     while linenum < len(OUT):
         line = OUT[linenum]
         if line == 'continue':  # No-op line generated by plain "counter"
             del OUT[linenum]
-        elif line.endswith(' accept') and line.startswith(
-            tuple(MERGES) + ('ip ', 'ip6 ', 'ct helper ')
-        ):
-            # Line is "tcp dport ... accept"
-            accepts.append(line)
+            continue
+
+        parsed = split_pure_verdict_rule(line)
+        if parsed and (not rules or parsed[1] == verdict):
+            # This is pure rule with same verdict as previous line was.
+            # Add it to-be-merged list.
+            verdict = parsed[1]
+            rules.append(parsed[0])
+            del OUT[linenum]
+            continue
+        if rules:
+            # Flush to-be-merged list.
+            linenum += merge_accepts(rules, verdict, linenum)
+            rules = []
+            verdict = ''
+        if parsed:
+            # This is pure rule, start new to-be-merged list.
+            verdict = parsed[1]
+            rules.append(parsed[0])
             del OUT[linenum]
         else:
-            # Line is something else, output merged accepts
-            linenum += merge_accepts(accepts, linenum) + 1
-            accepts = []
+            # Not pure, keep it as is.
+            linenum += 1
+    if rules:
+        merge_accepts(rules, verdict, linenum)
 
 
 def optimize_jumps() -> None:

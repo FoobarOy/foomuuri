@@ -137,28 +137,16 @@ table inet foomuuri {
 		tcp dport { 1, 2 } accept
 		tcp dport 3 drop
 		udp dport 5 accept
-		ip saddr 10.0.0.2 tcp dport 10 accept
-		ip saddr 10.0.0.2 tcp dport 11 accept
-		ip saddr 10.0.0.2 tcp dport 12 accept
-		ip saddr 10.0.0.2 udp dport 13 drop
-		ip saddr 10.0.0.2 udp dport 14 drop
-		ip saddr 10.0.0.4 tcp dport 10 accept
-		ip saddr 10.0.0.4 tcp dport 11 accept
-		ip saddr 10.0.0.4 tcp dport 12 accept
-		ip saddr 10.0.0.4 udp dport 13 drop
-		ip saddr 10.0.0.4 udp dport 14 drop
+		ip saddr 10.0.0.2 tcp dport { 10, 11, 12 } accept
+		ip saddr 10.0.0.2 udp dport { 13, 14 } drop
+		ip saddr 10.0.0.4 tcp dport { 10, 11, 12 } accept
+		ip saddr 10.0.0.4 udp dport { 13, 14 } drop
 		ip saddr 10.0.0.5 tcp dport { 20, 21 } drop
 		ip saddr 10.0.0.6 tcp dport { 20, 21 } drop
-		ip saddr 10.0.0.5 tcp dport 10 accept
-		ip saddr 10.0.0.6 tcp dport 10 accept
-		ip saddr 10.0.0.5 tcp dport 11 accept
-		ip saddr 10.0.0.6 tcp dport 11 accept
-		ip saddr 10.0.0.5 tcp dport 12 accept
-		ip saddr 10.0.0.6 tcp dport 12 accept
-		ip saddr 10.0.0.5 udp dport 13 drop
-		ip saddr 10.0.0.6 udp dport 13 drop
-		ip saddr 10.0.0.5 udp dport 14 drop
-		ip saddr 10.0.0.6 udp dport 14 drop
+		ip saddr 10.0.0.5 tcp dport { 10, 11, 12 } accept
+		ip saddr 10.0.0.6 tcp dport { 10, 11, 12 } accept
+		ip saddr 10.0.0.5 udp dport { 13, 14 } drop
+		ip saddr 10.0.0.6 udp dport { 13, 14 } drop
 		ip saddr 10.0.0.1 tcp dport 6 reject with icmpx admin-prohibited
 		ip saddr 10.0.0.1 tcp sport 7 reject with icmpx admin-prohibited
 		ip saddr 10.0.0.1 udp dport 6 reject with icmpx admin-prohibited
