@@ -9,13 +9,15 @@
 # Notify root by email
 (
     # Changed state
-    echo "State change event:"
+    echo "State change event on $(hostname --fqdn):"
+    echo
     echo "  ${FOOMUURI_CHANGE_TYPE} ${FOOMUURI_CHANGE_NAME} ${FOOMUURI_CHANGE_STATE}"
     echo "  ${FOOMUURI_CHANGE_LOG}"
     echo
 
     # All states
-    echo "All states:"
+    echo "Current states:"
+    echo
     for name in ${FOOMUURI_ALL_TARGET}; do
 	state_ref=FOOMUURI_TARGET_${name}
 	state=$(eval "echo \"\$${state_ref}\"")
