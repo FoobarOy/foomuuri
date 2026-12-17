@@ -3931,8 +3931,9 @@ def signal_childs() -> None:
             continue
 
         # Send reload-signal
-        with contextlib.suppress(OSError):
-            os.kill(pid, signal.SIGHUP)
+        if pid > 0:
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGHUP)
 
 
 def apply_final() -> int:
@@ -4165,15 +4166,18 @@ def command_status() -> int:
         filename = CONFIG.run_dir / f'foomuuri-{child}.pid'
         try:
             pid = int(filename.read_text(encoding='utf-8'))
-            os.kill(pid, 0)
-            print(f'Foomuuri-{child} is running, PID {pid}')
+            if pid > 0:
+                os.kill(pid, 0)
+                print(f'Foomuuri-{child} is running, PID {pid}')
+                continue
         except (
             FileNotFoundError,
             ValueError,
             PermissionError,
             ProcessLookupError,
         ):
-            print(f'Foomuuri-{child} is not running')
+            pass
+        print(f'Foomuuri-{child} is not running')
 
     # Check for multiple firewalls
     if 'firewalld' in tables:

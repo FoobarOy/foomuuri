@@ -102,6 +102,18 @@ class TestSignalChilds(_IsolatedStateTestCase):
         foomuuri.signal_childs()
         kill_mock.assert_called_once_with(3333, signal.SIGHUP)
 
+    @mock.patch('os.kill')
+    def test_ignores_non_positive_pids(self, kill_mock):
+        """Never call os.kill() for pid <= 0 (0, -1, -pgid)."""
+        for bad_pid in ('0\n', '-1\n', '-42\n'):
+            with self.subTest(bad_pid=bad_pid.strip()):
+                kill_mock.reset_mock()
+                (self.tmp_path / 'foomuuri-dbus.pid').write_text(
+                    bad_pid, encoding='utf-8'
+                )
+                foomuuri.signal_childs()
+                kill_mock.assert_not_called()
+
     @mock.patch('os.kill', side_effect=ProcessLookupError)
     def test_suppresses_oserror_on_stale_pid(self, kill_mock):
         """Stale PID raising OSError does not abort signal_childs()."""
