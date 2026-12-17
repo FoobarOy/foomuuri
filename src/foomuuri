@@ -377,9 +377,9 @@ class Internal(TypedConfig):
     logrates: dict[str, tuple[str, str]] = dataclasses.field(
         default_factory=dict
     )
-    # List of helpers: (helper, protocol, ports)
-    helpers: list[tuple[str, str, str]] = dataclasses.field(
-        default_factory=list
+    # Registered helpers: objname -> (kernelname, protocol)
+    helpers: dict[str, tuple[str, str]] = dataclasses.field(
+        default_factory=dict
     )
     permanent_counter_values: dict[str, tuple[int, int]] = dataclasses.field(
         default_factory=dict
@@ -1848,6 +1848,9 @@ def verify_rule_sanity(rule: Rule, fileline: str) -> None:
         if rule[extra] and not rule[basic]:
             fail(f'{fileline}"{extra}" without "{basic}" is not valid')
 
+    if rule.helper and not parse_helper_kernelname(rule.helper):
+        fail(f'{fileline}Invalid helper name: {rule.helper}')
+
     if not rule.nat_to and rule.statement in {
         'snat',
         'dnat',
@@ -2541,6 +2544,36 @@ def get_or_create_lograte(log_nft: str, statement: str) -> str:
     return logname
 
 
+def parse_helper_kernelname(name: str) -> str | None:
+    """Return kernel conntrack helper name from name, or None if invalid.
+
+    ftp => ftp
+    ftp-21 => ftp
+    ftp-foo => ftp
+    netbios-ns => netbios-ns
+    netbios_ns => netbios-ns
+    netbios_ns-123 => netbios-ns
+    foo_bar => foo-bar
+    """
+    match = re.fullmatch(
+        r'(netbios[-_]ns|[a-zA-Z0-9_]+)(?:-[a-zA-Z0-9_]+)?', name
+    )
+    return match.group(1).replace('_', '-') if match else None
+
+
+def register_helper(rule: Rule) -> str:
+    """Validate and register rule's conntrack helper, returning object name."""
+    name = typing.cast('str', rule.helper)
+    kernelname = parse_helper_kernelname(name)
+    if not kernelname:
+        fail(f'{rule.fileline}Invalid helper name: {name}')
+        return ''
+    proto = typing.cast('str', rule.protocol)
+    objname = f'{kernelname}-{proto}'
+    INTERNAL.helpers[objname] = (kernelname, proto)
+    return objname
+
+
 def rule_statement(
     szone: str,
     dzone: str,
@@ -2568,8 +2601,16 @@ def rule_statement(
     if statement == 'queue' and rule[statement]:
         statement = f'{statement} {rule[statement]}'
 
-    # Rate, counter and log goes before statement
+    # Rate, helper, counter and log go before statement
     prefix = rule_rate_limit(rule, ipv)
+
+    if rule.helper and not (
+        rule.nft
+        or rule.statement in {'drop', 'notrack'}
+        or rule.statement.startswith('reject')
+    ):
+        objname = register_helper(rule)
+        prefix += f'ct helper set "{objname}" '
 
     # "counter" in single rule line adds counter to it.
     #
@@ -3029,20 +3070,6 @@ def output_cast(
         out(final)
         if final == includes_this_rule:
             has_needle_rule = True
-
-        # Does this rule need kernel helper?
-        if rule.helper:
-            if rule.helper.count('-') != 1:
-                fail(f'{rule.fileline}Invalid helper name: {rule.helper}')
-            INTERNAL.helpers.append(
-                (
-                    rule.helper,
-                    typing.cast('str', rule.protocol),
-                    typing.cast('str', rule.dport),
-                )
-            )
-            kernelname = rule.helper.split('-')[0].replace('_', '-')
-            out(f'ct helper "{kernelname}" {rule.statement}')
     return has_needle_rule
 
 
@@ -3808,40 +3835,11 @@ def output_named_counters(
 
 
 def output_helpers() -> None:
-    """Output helpers."""
-    # Convert helper list to helper->proto->set(ports) dict
-    helpers = {}
-    for name, proto, ports in INTERNAL.helpers:
-        if name not in helpers:
-            helpers[name] = {}
-        if proto not in helpers[name]:
-            helpers[name][proto] = set()
-        for port in ports.split():
-            helpers[name][proto].add(port)
-    if not helpers:
-        return
-
-    # Output "ct helper" lines
-    for name, protos in helpers.items():
-        kernelname = name.split('-')[0].replace('_', '-')
-        out(f'ct helper {name} {{')
-        for proto in protos:
-            out(f'type "{kernelname}" protocol {proto}')
+    """Output ct helper declarations."""
+    for objname, (kernelname, proto) in INTERNAL.helpers.items():
+        out(f'ct helper {objname} {{')
+        out(f'type "{kernelname}" protocol {proto}')
         out('}')
-
-    # Output prerouting
-    out('chain helper {')
-    out(
-        f'type filter hook prerouting priority filter'
-        f'{INTERNAL.priority_offset}'
-    )
-    for name, protos in helpers.items():
-        for proto, ports in protos.items():
-            out(
-                f'{proto} dport {single_or_set(" ".join(ports))} '
-                f'ct helper set "{name}"'
-            )
-    out('}')
 
 
 def output_rpfilter() -> None:

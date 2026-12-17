@@ -210,6 +210,38 @@ class TestVerifyRuleSanity(unittest.TestCase):
                     f'f:5: "{extra}" without "{basic}" is not valid'
                 )
 
+    @mock.patch('foomuuri.fail', side_effect=SystemExit)
+    def test_invalid_helper_name_fails(self, fail_mock):
+        """Reject malformed helper names while accepting simple and legacy."""
+        for ok in (
+            'ftp',
+            'ftp-21',
+            'netbios-ns',
+            'netbios_ns',
+            'netbios_ns-137',
+            'netbios-ns-137',
+        ):
+            rule = foomuuri.Rule(protocol='tcp', dport='21', helper=ok)
+            foomuuri.verify_rule_sanity(rule, 'f:6: ')
+        fail_mock.assert_not_called()
+
+        for bad in (
+            'ftp-',
+            '-21',
+            'ftp-21-extra',
+            'netbios-ns-',
+            'netbios-ns-137-extra',
+            'ftp;drop',
+        ):
+            with self.subTest(helper=bad):
+                fail_mock.reset_mock()
+                rule = foomuuri.Rule(protocol='tcp', dport='21', helper=bad)
+                with self.assertRaises(SystemExit):
+                    foomuuri.verify_rule_sanity(rule, 'f:6: ')
+                fail_mock.assert_called_once_with(
+                    f'f:6: Invalid helper name: {bad}'
+                )
+
     def test_nat_statements_with_address_and_non_nat_without_address(self):
         """NAT statements pass with nat_to; non-NAT statements need no addr."""
         for statement in ('snat', 'dnat', 'snat_prefix', 'dnat_prefix'):

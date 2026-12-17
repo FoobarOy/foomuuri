@@ -84,12 +84,24 @@ localhost-public {
 
 ### helper
 
-The Linux kernel provides conntrack helper functionality for some services
-with multiple ports, such as `ftp` (`tcp 21`). You can enable this
-functionality by appending `helper kernelname-port` after a matcher, for
-example `tcp 21 helper ftp-21`.
+The Linux kernel provides conntrack helper functionality for services that
+open secondary data connections, such as `ftp`, `sip`, or `tftp`. You can
+enable this by appending `helper "kernelname"` to a rule that specifies both
+protocol and destination port. Quote the helper name so that it is not
+expanded as a macro.
 
-Linux provides the following helpers: `amanda, ftp, h323, irc, netbios_ns,
+Example:
+
+```
+public-localhost {
+  # ftp macro is defined as: tcp 21 helper "ftp"
+  ftp saddr 192.0.2.1 drop
+  ftp saddr 192.0.2.0/24
+  tcp > 1000 helper "ftp"
+}
+```
+
+Linux provides the following helpers: `amanda, ftp, h323, irc, netbios-ns,
 pptp, sane, sip, snmp, tftp`.
 
 
