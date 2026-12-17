@@ -131,14 +131,10 @@ table inet foomuuri {
 	chain public-localhost_4 {
 		icmp type echo-request update @_rate_set_1_4 { ip saddr limit rate 5/second burst 20 packets } accept
 		icmp type echo-request drop
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
 		tcp dport 22 update @_rate_set_3_4 { ip saddr limit rate 5/minute burst 5 packets } accept
@@ -149,14 +145,10 @@ table inet foomuuri {
 	chain public-localhost_6 {
 		icmpv6 type echo-request update @_rate_set_2_6 { ip6 saddr limit rate 5/second burst 20 packets } accept
 		icmpv6 type echo-request drop
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		tcp dport 22 update @_rate_set_3_6 { ip6 saddr limit rate 5/minute burst 5 packets } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
@@ -171,15 +163,11 @@ table inet foomuuri {
 	}
 
 	chain internal-localhost_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type broadcast udp dport 67 accept
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
@@ -190,15 +178,11 @@ table inet foomuuri {
 	}
 
 	chain internal-localhost_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
 		fib daddr type multicast drop
 		udp dport { 123, 53, 853 } accept
@@ -215,15 +199,11 @@ table inet foomuuri {
 	}
 
 	chain dmz-localhost_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type broadcast udp dport 67 accept
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
@@ -234,15 +214,11 @@ table inet foomuuri {
 	}
 
 	chain dmz-localhost_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
 		fib daddr type multicast drop
 		udp dport { 123, 53, 853 } accept
@@ -259,15 +235,11 @@ table inet foomuuri {
 	}
 
 	chain localhost-public_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		udp dport { 123, 443, 53, 853 } accept
 		tcp dport { 22, 443, 53, 80, 853 } accept
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -276,15 +248,11 @@ table inet foomuuri {
 	}
 
 	chain localhost-public_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		udp dport { 123, 443, 53, 853 } accept
 		tcp dport { 22, 443, 53, 80, 853 } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
@@ -299,15 +267,11 @@ table inet foomuuri {
 	}
 
 	chain internal-public_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		udp dport { 123, 19302-19309, 3478, 443, 53, 853 } accept
 		tcp dport { 22, 443, 53, 80, 853 } accept
@@ -316,15 +280,11 @@ table inet foomuuri {
 	}
 
 	chain internal-public_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		udp dport { 123, 19302-19309, 3478, 443, 53, 853 } accept
 		tcp dport { 22, 443, 53, 80, 853 } accept
@@ -340,15 +300,11 @@ table inet foomuuri {
 	}
 
 	chain dmz-public_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		udp dport { 123, 443, 53, 853 } accept
 		tcp dport { 22, 25, 443, 53, 80, 853 } accept
@@ -357,15 +313,11 @@ table inet foomuuri {
 	}
 
 	chain dmz-public_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		udp dport { 123, 443, 53, 853 } accept
 		tcp dport { 22, 25, 443, 53, 80, 853 } accept
@@ -381,28 +333,20 @@ table inet foomuuri {
 	}
 
 	chain public-internal_4 {
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "public-internal DROP " level info flags skuid
 		drop
 	}
 
 	chain public-internal_6 {
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-internal DROP " level info flags skuid
 		drop
@@ -416,15 +360,11 @@ table inet foomuuri {
 	}
 
 	chain localhost-internal_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		udp dport 68 accept
 		tcp dport 22 accept
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -433,15 +373,11 @@ table inet foomuuri {
 	}
 
 	chain localhost-internal_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		tcp dport 22 accept
 		ip6 daddr fe80::/10 udp sport 547 udp dport 546 accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-internal REJECT " level info flags skuid
@@ -456,28 +392,20 @@ table inet foomuuri {
 	}
 
 	chain dmz-internal_4 {
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "dmz-internal REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
 
 	chain dmz-internal_6 {
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "dmz-internal REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
@@ -491,15 +419,11 @@ table inet foomuuri {
 	}
 
 	chain localhost-dmz_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		udp dport { 443, 68 } accept
 		tcp dport { 22, 25, 443, 80 } accept
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -508,15 +432,11 @@ table inet foomuuri {
 	}
 
 	chain localhost-dmz_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		udp dport 443 accept
 		tcp dport { 22, 25, 443, 80 } accept
 		ip6 daddr fe80::/10 udp sport 547 udp dport 546 accept
@@ -534,14 +454,10 @@ table inet foomuuri {
 	chain public-dmz_4 {
 		icmp type echo-request update @_rate_set_5_4 { ip saddr limit rate 5/second burst 20 packets } accept
 		icmp type echo-request drop
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		tcp dport 80 update @http_limit_4 { ip saddr limit rate 100/second burst 400 packets } accept
 		tcp dport 443 update @http_limit_4 { ip saddr limit rate 100/second burst 400 packets } accept
@@ -555,14 +471,10 @@ table inet foomuuri {
 	chain public-dmz_6 {
 		icmpv6 type echo-request update @_rate_set_6_6 { ip6 saddr limit rate 5/second burst 20 packets } accept
 		icmpv6 type echo-request drop
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		tcp dport 80 update @http_limit_6 { ip6 saddr limit rate 100/second burst 400 packets } accept
 		tcp dport 443 update @http_limit_6 { ip6 saddr limit rate 100/second burst 400 packets } accept
@@ -581,15 +493,11 @@ table inet foomuuri {
 	}
 
 	chain internal-dmz_4 {
+		ct state established,related accept
 		icmp type echo-request accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		udp dport 443 accept
 		tcp dport { 143, 22, 25, 443, 80 } accept
@@ -598,15 +506,11 @@ table inet foomuuri {
 	}
 
 	chain internal-dmz_6 {
+		ct state established,related accept
 		icmpv6 type echo-request accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		udp dport 443 accept
 		tcp dport { 143, 22, 25, 443, 80 } accept
@@ -622,28 +526,20 @@ table inet foomuuri {
 	}
 
 	chain public-public_4 {
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "public-public DROP " level info flags skuid
 		drop
 	}
 
 	chain public-public_6 {
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-public DROP " level info flags skuid
 		drop
@@ -657,28 +553,20 @@ table inet foomuuri {
 	}
 
 	chain internal-internal_4 {
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "internal-internal DROP " level info flags skuid
 		drop
 	}
 
 	chain internal-internal_6 {
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "internal-internal DROP " level info flags skuid
 		drop
@@ -692,28 +580,20 @@ table inet foomuuri {
 	}
 
 	chain dmz-dmz_4 {
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "dmz-dmz DROP " level info flags skuid
 		drop
 	}
 
 	chain dmz-dmz_6 {
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "dmz-dmz DROP " level info flags skuid
 		drop

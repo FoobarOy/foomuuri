@@ -2626,20 +2626,20 @@ def rule_statement(
     return prefix + statement
 
 
-def output_icmp(szone: str, dzone: str, rules: RuleList, ipv: int) -> None:
+def output_icmp(
+    szone: str, dzone: str, rules: RuleList, ipv: int
+) -> tuple[list[str], bool]:
     """Find and parse icmp and icmpv6 rules.
 
-    These must be handled before ct as "ct established" would accept
-    ping floods. Default is to drop pings.
+    Returns (lines, before_ct) where before_ct is True when rules must run
+    before "ct state established,related accept" (e.g., ping rate limits,
+    drops, counters, logs, or -conntrack).
     """
     has_ping_rule = False
     has_match_all = False
-    if ipv == 4:
-        icmp = 'icmp'
-        ping = '8'
-    else:
-        icmp = 'icmpv6'
-        ping = '128'
+    before_ct = False
+    lines: list[str] = []
+    icmp, ping = ('icmp', '8') if ipv == 4 else ('icmpv6', '128')
     for rule in rules:
         if rule.protocol != icmp:
             continue
@@ -2648,7 +2648,13 @@ def output_icmp(szone: str, dzone: str, rules: RuleList, ipv: int) -> None:
         if match is None:
             continue
         statement = rule_statement(szone, dzone, rule, ipv)
-        out(f'{match}{statement}')
+        line = f'{match}{statement}'
+        lines.append(line)
+        if (
+            not rule.after_conntrack
+            or (split_pure_verdict_rule(line) or ('', ''))[1] != 'accept'
+        ):
+            before_ct = True
 
         # Continue to next rule if this wasn't type echo-request (ping) or all
         if (
@@ -2678,11 +2684,10 @@ def output_icmp(szone: str, dzone: str, rules: RuleList, ipv: int) -> None:
 
     # Overflow-pings must be dropped before ct
     if has_ping_rule and not has_match_all:
-        out(f'{icmp} type echo-request drop')
+        lines.append(f'{icmp} type echo-request drop')
+        before_ct = True
 
-    # Allow needed icmp
-    l4proto = 'icmp' if ipv == 4 else 'ipv6-icmp'
-    out(f'meta l4proto {l4proto} jump allow_icmp_{ipv}')
+    return lines, before_ct
 
 
 def parse_iplist(rule: Rule, direction: str, ipv: int) -> str:
@@ -3106,20 +3111,23 @@ def output_zone(
     # before conntrack and icmp so that they see all traffic.
     output_cast(None, szone, dzone, rules, ipv, after_conntrack=False)
 
-    # ICMP is special, keep it before ct
-    output_icmp(szone, dzone, rules, ipv)
-
-    # Connection tracking
+    # Connection tracking and ICMP.
+    # Evaluate "ct state established,related accept" before allow_icmp so
+    # established traffic skips ICMP checks; keep user ICMP rules before it
+    # when they have -conntrack, drop/reject, rate limits, counters, or log.
+    icmp_lines, icmp_before_ct = output_icmp(szone, dzone, rules, ipv)
+    if icmp_before_ct:
+        OUT.extend(icmp_lines)
+    out('ct state established,related accept')
+    if not icmp_before_ct:
+        OUT.extend(icmp_lines)
+    l4proto = 'icmp' if ipv == 4 else 'ipv6-icmp'
+    out(f'meta l4proto {l4proto} jump allow_icmp_{ipv}')
     invalid_verdict = (
         'jump invalid_drop' if INTERNAL.need_invalid_chain else 'drop'
     )
-    out('ct state vmap {')
-    out('established : accept,')
-    out('related : accept,')
-    out(f'invalid : {invalid_verdict},')
-    out(f'new : jump smurfs_{ipv},')
-    out(f'untracked : jump smurfs_{ipv}')
-    out('}')
+    out(f'ct state invalid {invalid_verdict}')
+    out(f'jump smurfs_{ipv}')
 
     # Allow outgoing IGMP multicast membership reports and incoming IGMP
     # multicast query.

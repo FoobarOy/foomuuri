@@ -119,14 +119,10 @@ table inet foomuuri {
 		counter name "all_out" continue
 		counter name "all_out_2" continue
 		tcp sport 22 counter name "ssh_out" continue
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		tcp dport 22 accept
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		tcp dport 443 counter name "new_https" accept
@@ -141,14 +137,10 @@ table inet foomuuri {
 		counter name "all_out" continue
 		counter name "all_out_2" continue
 		tcp sport 22 counter name "ssh_out" continue
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		tcp dport 22 accept
 		tcp dport 443 counter name "new_https" accept
 		udp dport 443 counter name "new_https" accept
@@ -169,14 +161,10 @@ table inet foomuuri {
 		counter name "all_in" continue
 		counter name "all_in_2" continue
 		tcp dport 22 counter name "ssh_in" continue
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
 		tcp dport 22 accept
@@ -190,14 +178,10 @@ table inet foomuuri {
 		counter name "all_in" continue
 		counter name "all_in_2" continue
 		tcp dport 22 counter name "ssh_in" continue
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		tcp dport 22 accept
 		ct status dnat accept
@@ -212,28 +196,20 @@ table inet foomuuri {
 	}
 
 	chain public-public_4 {
+		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
+		ct state invalid drop
+		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "public-public DROP " level info flags skuid
 		drop
 	}
 
 	chain public-public_6 {
+		ct state established,related accept
 		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
+		ct state invalid drop
+		jump smurfs_6
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-public DROP " level info flags skuid
 		drop

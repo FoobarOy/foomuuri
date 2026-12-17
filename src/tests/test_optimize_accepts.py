@@ -325,3 +325,78 @@ class TestDeadChainOmission(unittest.TestCase):
                 {('localhost', 'localhost'): [default_rule]}, zmap
             )
         self.assertIn('chain localhost-localhost {', out)
+
+    def test_output_zone_orders_conntrack_and_icmp_safely(self):
+        """Keep -conntrack and non-pure/rate-limited ICMP before ct state."""
+        cfg = copy.deepcopy(foomuuri.CONFIG)
+        state = copy.deepcopy(foomuuri.INTERNAL)
+        state.need_invalid_chain = False
+
+        def render(rules):
+            out: list[str] = []
+            with (
+                mock.patch.object(foomuuri, 'CONFIG', cfg),
+                mock.patch.object(foomuuri, 'INTERNAL', state),
+                mock.patch.object(foomuuri, 'OUT', out),
+            ):
+                foomuuri.output_zone([], 'public', 'localhost', rules, 4)
+            return out
+
+        # 1. Plain ping + -conntrack: -conntrack -> ct est -> ping -> allow
+        out_plain = render(
+            [
+                foomuuri.Rule(
+                    statement='continue',
+                    counter='all_in',
+                    after_conntrack=False,
+                ),
+                foomuuri.Rule(
+                    protocol='icmp', dport='echo-request', statement='accept'
+                ),
+            ]
+        )
+        self.assertLess(
+            out_plain.index('counter name "all_in" continue'),
+            out_plain.index('ct state established,related accept'),
+        )
+        self.assertLess(
+            out_plain.index('ct state established,related accept'),
+            out_plain.index('icmp type echo-request accept'),
+        )
+        self.assertLess(
+            out_plain.index('icmp type echo-request accept'),
+            out_plain.index('meta l4proto icmp jump allow_icmp_4'),
+        )
+
+        # 2. Rate-limited ping stays before ct established,related accept
+        out_rate = render(
+            [
+                foomuuri.Rule(
+                    protocol='icmp',
+                    dport='echo-request',
+                    saddr_rate='5/second',
+                    saddr_rate_name='_rate_set_1',
+                    statement='accept',
+                ),
+            ]
+        )
+        self.assertLess(
+            out_rate.index('icmp type echo-request drop'),
+            out_rate.index('ct state established,related accept'),
+        )
+
+        # 3. Explicit -conntrack ping stays before ct established,related
+        out_no_ct = render(
+            [
+                foomuuri.Rule(
+                    protocol='icmp',
+                    dport='echo-request',
+                    statement='accept',
+                    after_conntrack=False,
+                ),
+            ]
+        )
+        self.assertLess(
+            out_no_ct.index('icmp type echo-request accept'),
+            out_no_ct.index('ct state established,related accept'),
+        )
