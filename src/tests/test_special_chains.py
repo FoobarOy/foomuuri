@@ -90,3 +90,163 @@ class TestSpecialChainIpFamily(unittest.TestCase):
                 'oifname "eth0" snat ip to 192.0.2.1',
             ],
         )
+
+
+class TestCastPreservation(unittest.TestCase):
+    """Test multicast/broadcast matchers are preserved in all contexts."""
+
+    @staticmethod
+    def _run_isolated(func, *args, **kwargs):
+        """Run an output_* function with isolated CONFIG/INTERNAL/OUT."""
+        buf: list[str] = []
+        state = copy.deepcopy(foomuuri.INTERNAL)
+        state.need_invalid_chain = False
+        state.zonemap_loop_check = {}
+        with (
+            mock.patch.object(
+                foomuuri, 'CONFIG', copy.deepcopy(foomuuri.CONFIG)
+            ),
+            mock.patch.object(foomuuri, 'INTERNAL', state),
+            mock.patch.object(foomuuri, 'OUT', buf),
+        ):
+            ret = func(*args, **kwargs)
+        return buf, ret
+
+    def test_special_chain_preserves_multicast_and_broadcast(self):
+        """multicast/broadcast in prerouting/etc. emit fib daddr type."""
+        rules = [
+            foomuuri.Rule(cast='multicast', statement='drop'),
+            foomuuri.Rule(cast='broadcast', statement='notrack'),
+            foomuuri.Rule(cast='multicast', ipv6=True, statement='accept'),
+        ]
+        out, _ = self._run_isolated(
+            foomuuri.output_rule_section_no_header, rules, 'prerouting'
+        )
+        self.assertEqual(
+            out,
+            [
+                'fib daddr type multicast drop',
+                'fib daddr type broadcast notrack',
+                'meta nfproto ipv6 fib daddr type multicast accept',
+            ],
+        )
+
+    def test_icmp_zonemap_and_options_preserve_cast(self):
+        """output_icmp, output_zonemap, and output_options keep cast."""
+        icmp_rules = [
+            foomuuri.Rule(
+                cast='broadcast',
+                protocol='icmp',
+                dport='echo-request',
+                statement='drop',
+            ),
+            foomuuri.Rule(
+                cast='multicast',
+                protocol='icmp',
+                dport='echo-request',
+                statement='accept',
+            ),
+        ]
+        _, (icmp_lines, before_ct) = self._run_isolated(
+            foomuuri.output_icmp, 'public', 'localhost', icmp_rules, 4
+        )
+        self.assertTrue(before_ct)
+        self.assertEqual(
+            icmp_lines,
+            [
+                'fib daddr type broadcast icmp type echo-request drop',
+                'fib daddr type multicast icmp type echo-request accept',
+                'icmp type echo-request drop',
+            ],
+        )
+
+        zmap_rules = [
+            foomuuri.Rule(cast='multicast', new_dzone='mcast'),
+            foomuuri.Rule(
+                cast='broadcast',
+                protocol='udp',
+                dport='67',
+                new_dzone='dhcp',
+            ),
+        ]
+        out_zmap, _ = self._run_isolated(
+            foomuuri.output_zonemap, zmap_rules, 'public', 'localhost', 4
+        )
+        self.assertEqual(
+            out_zmap,
+            [
+                'fib daddr type multicast goto public-mcast_4',
+                'fib daddr type broadcast udp dport 67 goto public-dhcp_4',
+            ],
+        )
+
+        opt_rules = [foomuuri.Rule(cast='multicast', mss='1200')]
+        out_opt, _ = self._run_isolated(
+            foomuuri.output_options, 'public', 'localhost', opt_rules, 4
+        )
+        self.assertEqual(
+            out_opt,
+            [
+                (
+                    'fib daddr type multicast '
+                    'tcp flags syn tcp option maxseg size set 1200'
+                )
+            ],
+        )
+
+    def test_zone_conntrack_forward_and_output_preserve_cast(self):
+        """-conntrack, forward, and localhost-* chains never strip cast."""
+        # 1. -conntrack rules keep fib daddr type and are not dropped
+        ct_rules = [
+            foomuuri.Rule(
+                cast='multicast',
+                counter='mcast_cnt',
+                statement='continue',
+                after_conntrack=False,
+            ),
+            foomuuri.Rule(
+                cast='broadcast',
+                protocol='udp',
+                dport='68',
+                statement='drop',
+                after_conntrack=False,
+            ),
+            foomuuri.Rule(statement='drop'),
+        ]
+        out_in, _ = self._run_isolated(
+            foomuuri.output_zone, [], 'public', 'localhost', ct_rules, 4
+        )
+        self.assertIn(
+            'fib daddr type multicast counter name "mcast_cnt" continue',
+            out_in,
+        )
+        self.assertIn('fib daddr type broadcast udp dport 68 drop', out_in)
+
+        # 2. Forward chain does not leak broadcast rule onto unicast
+        fwd_rules = [
+            foomuuri.Rule(
+                cast='broadcast',
+                protocol='udp',
+                dport='11430',
+                statement='accept',
+            ),
+            foomuuri.Rule(statement='drop'),
+        ]
+        out_fwd, _ = self._run_isolated(
+            foomuuri.output_zone, [], 'lan', 'public', fwd_rules, 4
+        )
+        self.assertIn(
+            'fib daddr type broadcast udp dport 11430 accept', out_fwd
+        )
+        self.assertNotIn('udp dport 11430 accept', out_fwd)
+
+        # 3. Outgoing localhost-* chain preserves multicast drop
+        out_rules = [
+            foomuuri.Rule(cast='multicast', statement='drop'),
+            foomuuri.Rule(statement='accept'),
+        ]
+        out_lo, _ = self._run_isolated(
+            foomuuri.output_zone, [], 'localhost', 'public', out_rules, 4
+        )
+        self.assertIn('fib daddr type multicast drop', out_lo)
+        self.assertEqual(out_lo[-2], 'accept')

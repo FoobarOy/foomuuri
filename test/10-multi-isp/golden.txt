@@ -272,6 +272,7 @@ table inet foomuuri {
 		meta l4proto icmp jump allow_icmp_4
 		ct state invalid drop
 		jump smurfs_4
+		fib daddr type broadcast udp dport 68 accept
 		udp dport 68 accept
 		tcp dport 22 accept
 		ip protocol igmp ip daddr 224.0.0.22 accept

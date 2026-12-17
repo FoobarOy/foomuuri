@@ -181,6 +181,7 @@ table inet foomuuri {
 		meta l4proto icmp jump allow_icmp_4
 		ct state invalid drop
 		jump smurfs_4
+		fib daddr type broadcast udp dport 67 accept
 		udp dport { 123, 443, 53, 67 } accept
 		tcp dport { 143, 22, 25, 443, 53, 80 } accept
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -196,7 +197,7 @@ table inet foomuuri {
 		jump smurfs_6
 		udp dport { 123, 443, 53 } accept
 		tcp dport { 143, 22, 25, 443, 53, 80 } accept
-		ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
+		fib daddr type multicast ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
@@ -207,14 +208,15 @@ table inet foomuuri {
 		meta l4proto icmp jump allow_icmp_4
 		ct state invalid drop
 		jump smurfs_4
+		fib daddr type broadcast udp dport 67 accept
 		udp dport { 123, 19302-19309, 3478, 443, 53, 67 } accept
 		udp sport { 1900, 5353 } accept
 		tcp dport { 143, 22, 25, 443, 53, 631, 80 } accept
 		ip protocol igmp ip daddr 224.0.0.22 accept
-		ip daddr 224.0.0.251 udp dport 5353 accept
-		ip daddr 224.0.0.251 ip protocol igmp accept
-		ip daddr 239.255.255.250 udp dport 1900 accept
-		ip daddr 239.255.255.250 ip protocol igmp accept
+		fib daddr type multicast ip daddr 224.0.0.251 udp dport 5353 accept
+		fib daddr type multicast ip daddr 224.0.0.251 ip protocol igmp accept
+		fib daddr type multicast ip daddr 239.255.255.250 udp dport 1900 accept
+		fib daddr type multicast ip daddr 239.255.255.250 ip protocol igmp accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "localhost-home REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
@@ -228,9 +230,9 @@ table inet foomuuri {
 		udp dport { 123, 19302-19309, 3478, 443, 53 } accept
 		udp sport { 1900, 5353 } accept
 		tcp dport { 143, 22, 25, 443, 53, 631, 80 } accept
-		ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
-		ip6 daddr ff02::fb udp dport 5353 accept
-		ip6 daddr ff02::c udp dport 1900 accept
+		fib daddr type multicast ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
+		fib daddr type multicast ip6 daddr ff02::fb udp dport 5353 accept
+		fib daddr type multicast ip6 daddr ff02::c udp dport 1900 accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-home REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
