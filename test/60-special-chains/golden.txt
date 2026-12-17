@@ -54,6 +54,7 @@ table inet foomuuri {
 
 	chain invalid_drop {
 		ip saddr 10.0.0.11 accept
+		meta nfproto ipv6 accept
 		drop
 	}
 
@@ -64,6 +65,7 @@ table inet foomuuri {
 
 	chain rpfilter_drop {
 		ip saddr 10.0.0.10 accept
+		meta nfproto ipv4 iifname "wg0" accept
 		udp sport 67 udp dport 68 return
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "RPFILTER DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "RPFILTER DROP " level info flags skuid
@@ -183,6 +185,7 @@ table inet foomuuri {
 	chain nat_postrouting_srcnat {
 		type nat hook postrouting priority srcnat + 5
 		ip saddr 10.0.0.1 accept
+		meta nfproto ipv4 oifname "eth0" masquerade
 	}
 
 	chain nat_postrouting_srcnat_10 {
@@ -204,6 +207,8 @@ table inet foomuuri {
 		type filter hook prerouting priority mangle + 5
 		ip saddr 10.0.0.3 accept
 		ip saddr 10.0.0.13 meta nftrace set 1
+		tcp dport 443 drop
+		meta nfproto ipv6 tcp dport 80 drop
 	}
 
 	chain filter_prerouting_raw {
@@ -219,6 +224,11 @@ table inet foomuuri {
 	chain filter_prerouting_200 {
 		type filter hook prerouting priority 200
 		ip saddr 10.0.0.6 accept
+	}
+
+	chain filter_prerouting_150 {
+		type filter hook prerouting priority 150
+		tcp dport 80 drop
 	}
 
 	chain filter_prerouting_raw_20 {

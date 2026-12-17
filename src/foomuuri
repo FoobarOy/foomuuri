@@ -3359,6 +3359,38 @@ def output_zone2zone_rules(rules: ZonePairRules, zonemap: RuleList) -> None:
         output_zone(zonemap, szone, dzone, rules[szone, dzone], 6)
 
 
+def rule_is_family_specific(rule: Rule) -> bool:
+    """Return True if rule's nft output inherently restricts IPv4 vs IPv6."""
+    if any(
+        rule[key]
+        for key in (
+            'saddr',
+            'daddr',
+            'nat_to',
+            'tproxy',
+            'length',
+            'hdrlength',
+            'dscp',
+            'saddr_rate',
+            'daddr_rate',
+            'saddr_daddr_rate',
+            'iplist_add',
+            'iplist_update',
+            'iplist_delete',
+        )
+    ):
+        return True
+    if rule.cast == 'broadcast':
+        return True
+    return bool(
+        rule.protocol
+        and (
+            rule.protocol in {'icmp', 'icmpv6', 'igmp'}
+            or (not rule.sport and not rule.dport)  # "tcp" without port
+        )
+    )
+
+
 def output_rule_section_no_header(rules: RuleList, section: str) -> None:
     """Output snat, dnat, prerouting, postrouting, etc. rules inside chain."""
     if not rules:
@@ -3390,8 +3422,15 @@ def output_rule_section_no_header(rules: RuleList, section: str) -> None:
                 has_mark_restore = True
                 out('meta mark set ct mark')
 
+            # Preserve explicit ipv4/ipv6 restriction in dual-stack chains
+            nfproto = (
+                f'meta nfproto ipv{ipv} '
+                if rule.ipv4 != rule.ipv6 and not rule_is_family_specific(rule)
+                else ''
+            )
+
             # There are no separate IPv4/IPv6 chains so merge possible rules
-            full_rule = f'{match}{statement}{to_rule}'
+            full_rule = f'{nfproto}{match}{statement}{to_rule}'
             if full_rule in ip_merger:
                 continue
             ip_merger.add(full_rule)
@@ -3635,7 +3674,7 @@ def _compile_pure_matchers_re() -> re.Pattern[str]:
         rf'|(?:comp|dst|frag|hbh|mh|rt)\s+nexthdr\s+{cmp_op}{val}'
         rf'|(?:vlan\s+id|arp\s+htype)\s+{cmp_op}{val}'
         rf'|fib\s+daddr\s+type\s+{cmp_op}{val}'
-        rf'|meta\s+(?:ipsec|l4proto|skuid|skgid|cgroup)\s+{cmp_op}{val}'
+        rf'|meta\s+(?:ipsec|l4proto|nfproto|skuid|skgid|cgroup)\s+{cmp_op}{val}'
         rf'|meta\s+priority\s+{cmp_op}"[^"]*"'
         rf'|meta\s+mark\s+{mark_mask}{cmp_op}{num}'
         rf'|rt\s+ipsec\s+{cmp_op}{val}'
