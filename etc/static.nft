@@ -37,12 +37,3 @@
 			153 . fe80::/10                    # 153, Multicast Router Termination
 		} accept
 	}
-
-	chain smurfs_4 {
-		ip saddr 0.0.0.0 return
-		fib saddr type { broadcast, multicast } jump smurfs_drop
-	}
-
-	chain smurfs_6 {
-		fib saddr type multicast jump smurfs_drop
-	}

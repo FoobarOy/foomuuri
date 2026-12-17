@@ -384,6 +384,7 @@ class Internal(TypedConfig):
     permanent_counter_values: dict[str, tuple[int, int]] = dataclasses.field(
         default_factory=dict
     )
+    need_invalid_chain: bool = False
     # Added without default value to prevent uninitialized use
     keep_going: int = dataclasses.field(init=False)
     post_start: list[str] = dataclasses.field(init=False)
@@ -3109,10 +3110,13 @@ def output_zone(
     output_icmp(szone, dzone, rules, ipv)
 
     # Connection tracking
+    invalid_verdict = (
+        'jump invalid_drop' if INTERNAL.need_invalid_chain else 'drop'
+    )
     out('ct state vmap {')
     out('established : accept,')
     out('related : accept,')
-    out('invalid : jump invalid_drop,')
+    out(f'invalid : {invalid_verdict},')
     out(f'new : jump smurfs_{ipv},')
     out(f'untracked : jump smurfs_{ipv}')
     out('}')
@@ -3409,6 +3413,14 @@ def output_static_chain_logging(chain: str, statement: str) -> None:
     )
 
 
+def needs_drop_chain(chain: str, chain_rules: SpecialChainRules) -> bool:
+    """Return True if static drop chain has custom rules or logging."""
+    return (
+        bool(chain_rules.get((chain, None, None)))
+        or CONFIG[f'log_{chain}'] != 'no'
+    )
+
+
 def output_header(chain_rules: SpecialChainRules) -> None:
     """Output generic nft header."""
     # pylint: disable=too-many-branches
@@ -3434,8 +3446,26 @@ def output_header(chain_rules: SpecialChainRules) -> None:
             if line:
                 out(line)
 
-    # Logging chains
-    for chain in ('invalid', 'smurfs', 'rpfilter'):
+    # Smurfs and logging chains
+    need_invalid_chain = needs_drop_chain('invalid', chain_rules)
+    need_smurfs_chain = needs_drop_chain('smurfs', chain_rules)
+    INTERNAL.need_invalid_chain = need_invalid_chain
+    smurfs_verdict = 'jump smurfs_drop' if need_smurfs_chain else 'drop'
+    out('chain smurfs_4 {')
+    out('ip saddr 0.0.0.0 return')
+    out(f'fib saddr type {{ broadcast, multicast }} {smurfs_verdict}')
+    out('}')
+    out('chain smurfs_6 {')
+    out(f'fib saddr type multicast {smurfs_verdict}')
+    out('}')
+
+    for chain, needed in (
+        ('invalid', need_invalid_chain),
+        ('smurfs', need_smurfs_chain),
+        ('rpfilter', True),
+    ):
+        if not needed:
+            continue
         out(f'chain {chain}_drop {{')
         output_rule_section_no_header(
             chain_rules.get((chain, None, None), []), chain

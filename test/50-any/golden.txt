@@ -45,19 +45,11 @@ table inet foomuuri {
 
 	chain smurfs_4 {
 		ip saddr 0.0.0.0 return
-		fib saddr type { broadcast, multicast } jump smurfs_drop
+		fib saddr type { broadcast, multicast } drop
 	}
 
 	chain smurfs_6 {
-		fib saddr type multicast jump smurfs_drop
-	}
-
-	chain invalid_drop {
-		drop
-	}
-
-	chain smurfs_drop {
-		drop
+		fib saddr type multicast drop
 	}
 
 	chain rpfilter_drop {
@@ -126,7 +118,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -142,7 +134,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -164,7 +156,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -179,7 +171,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -201,7 +193,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -216,7 +208,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -238,7 +230,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -253,7 +245,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -275,7 +267,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -290,7 +282,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -311,7 +303,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -326,7 +318,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -348,7 +340,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -363,7 +355,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -385,7 +377,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -400,7 +392,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -421,7 +413,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -436,7 +428,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -457,7 +449,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -473,7 +465,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -495,7 +487,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -510,7 +502,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -532,7 +524,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -547,7 +539,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -569,7 +561,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -585,7 +577,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -607,7 +599,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -622,7 +614,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -644,7 +636,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -659,7 +651,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
@@ -681,7 +673,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
@@ -693,7 +685,7 @@ table inet foomuuri {
 		ct state vmap {
 			established : accept,
 			related : accept,
-			invalid : jump invalid_drop,
+			invalid : drop,
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
