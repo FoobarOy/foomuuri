@@ -94,11 +94,29 @@ class TestCommandStatus(_CliTestBase):
                     'map': {
                         'elem': [
                             [
-                                'lo',
-                                {'jump': {'target': 'localhost-localhost'}},
+                                {'concat': ['lo', 'ipv4']},
+                                {'accept': None},
                             ],
-                            ['eth0', {'jump': {'target': 'public-localhost'}}],
-                            ['eth1', {'jump': {'target': 'lan-localhost'}}],
+                            [
+                                {'concat': ['lo', 'ipv6']},
+                                {'accept': None},
+                            ],
+                            [
+                                {'concat': ['eth0', 'ipv4']},
+                                {'jump': {'target': 'public-localhost_4'}},
+                            ],
+                            [
+                                {'concat': ['eth0', 'ipv6']},
+                                {'jump': {'target': 'public-localhost_6'}},
+                            ],
+                            [
+                                {'concat': ['eth1', 'ipv4']},
+                                {'jump': {'target': 'lan-localhost_4'}},
+                            ],
+                            [
+                                {'concat': ['eth1', 'ipv6']},
+                                {'jump': {'target': 'lan-localhost_6'}},
+                            ],
                         ]
                     }
                 },
@@ -108,6 +126,25 @@ class TestCommandStatus(_CliTestBase):
             self.assertEqual(
                 foomuuri.parse_active_interface_zone(),
                 {'eth0': 'public', 'eth1': 'lan'},
+            )
+
+        # Legacy non-concatenated keys remain supported during live upgrades
+        legacy_data = {
+            'nftables': [
+                {
+                    'map': {
+                        'elem': [
+                            ['lo', {'accept': None}],
+                            ['eth0', {'jump': {'target': 'public-localhost'}}],
+                        ]
+                    }
+                }
+            ]
+        }
+        with mock.patch('foomuuri.nft_json', return_value=legacy_data):
+            self.assertEqual(
+                foomuuri.parse_active_interface_zone(),
+                {'eth0': 'public'},
             )
 
     @mock.patch('foomuuri.fail')

@@ -72,7 +72,7 @@ table inet foomuuri {
 
 	chain input {
 		type filter hook input priority filter + 5
-		iifname vmap @input_zones
+		iifname . meta nfproto vmap @input_zones
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "INPUT DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "INPUT DROP " level info flags skuid
 		drop
@@ -80,7 +80,7 @@ table inet foomuuri {
 
 	chain output {
 		type filter hook output priority filter + 5
-		oifname vmap @output_zones
+		oifname . meta nfproto vmap @output_zones
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		ip6 saddr :: icmpv6 type mld2-listener-report accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "OUTPUT REJECT " level info flags skuid
@@ -90,37 +90,33 @@ table inet foomuuri {
 
 	chain forward {
 		type filter hook forward priority filter + 5
-		iifname . oifname vmap @forward_zones
+		iifname . oifname . meta nfproto vmap @forward_zones
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "FORWARD DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "FORWARD DROP " level info flags skuid
 		drop
 	}
 
 	map input_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
 		}
 	}
 
 	map output_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
 		}
 	}
 
 	map forward_zones {
-		type ifname . ifname : verdict
+		type ifname . ifname . nf_proto : verdict
 		elements = {
-			"lo" . "lo" : accept,
-		}
-	}
-
-	chain localhost-public {
-		meta nfproto vmap {
-			ipv4 : goto localhost-public_4,
-			ipv6 : goto localhost-public_6
+			"lo" . "lo" . ipv4 : accept,
+			"lo" . "lo" . ipv6 : accept,
 		}
 	}
 
@@ -143,13 +139,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain public-localhost {
-		meta nfproto vmap {
-			ipv4 : goto public-localhost_4,
-			ipv6 : goto public-localhost_6
-		}
-	}
-
 	chain public-localhost_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -169,13 +158,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain public-public {
-		meta nfproto vmap {
-			ipv4 : goto public-public_4,
-			ipv6 : goto public-public_6
-		}
 	}
 
 	chain public-public_4 {

@@ -63,13 +63,28 @@ class TestDbusNftMutations(_DbusTestBase):
         self.assertEqual(
             self.out,
             [
-                f'{p} input_zones {{ "eth0" }}',
-                f'{p} output_zones {{ "eth0" }}',
-                f'{p} forward_zones {{ "eth0" . "eth0" }}',
-                f'{p} forward_zones {{ "eth1" . "eth0" }}',
-                f'{p} forward_zones {{ "eth0" . "eth1" }}',
-                f'{p} forward_catchall_input_zones {{ "eth0" }}',
-                f'{p} forward_catchall_output_zones {{ "eth0" }}',
+                f'{p} input_zones {{ "eth0" . ipv4, "eth0" . ipv6 }}',
+                f'{p} output_zones {{ "eth0" . ipv4, "eth0" . ipv6 }}',
+                (
+                    f'{p} forward_zones '
+                    '{ "eth0" . "eth0" . ipv4, "eth0" . "eth0" . ipv6 }'
+                ),
+                (
+                    f'{p} forward_zones '
+                    '{ "eth1" . "eth0" . ipv4, "eth1" . "eth0" . ipv6 }'
+                ),
+                (
+                    f'{p} forward_zones '
+                    '{ "eth0" . "eth1" . ipv4, "eth0" . "eth1" . ipv6 }'
+                ),
+                (
+                    f'{p} forward_catchall_input_zones '
+                    '{ "eth0" . ipv4, "eth0" . ipv6 }'
+                ),
+                (
+                    f'{p} forward_catchall_output_zones '
+                    '{ "eth0" . ipv4, "eth0" . ipv6 }'
+                ),
             ],
         )
 
@@ -82,27 +97,40 @@ class TestDbusNftMutations(_DbusTestBase):
         self.assertEqual(
             self.out,
             [
-                f'{p} input_zones {{ "eth0" : jump internal-localhost }}',
-                f'{p} output_zones {{ "eth0" : jump localhost-internal }}',
                 (
-                    f'{p} forward_zones '
-                    '{ "eth1" . "eth0" : jump internal-internal }'
+                    f'{p} input_zones '
+                    '{ "eth0" . ipv4 : jump internal-localhost_4, '
+                    '"eth0" . ipv6 : jump internal-localhost_6 }'
+                ),
+                (
+                    f'{p} output_zones '
+                    '{ "eth0" . ipv4 : jump localhost-internal_4, '
+                    '"eth0" . ipv6 : jump localhost-internal_6 }'
                 ),
                 (
                     f'{p} forward_zones '
-                    '{ "eth0" . "eth1" : jump internal-internal }'
+                    '{ "eth1" . "eth0" . ipv4 : jump internal-internal_4, '
+                    '"eth1" . "eth0" . ipv6 : jump internal-internal_6 }'
                 ),
                 (
                     f'{p} forward_zones '
-                    '{ "eth0" . "eth0" : jump internal-internal }'
+                    '{ "eth0" . "eth1" . ipv4 : jump internal-internal_4, '
+                    '"eth0" . "eth1" . ipv6 : jump internal-internal_6 }'
+                ),
+                (
+                    f'{p} forward_zones '
+                    '{ "eth0" . "eth0" . ipv4 : jump internal-internal_4, '
+                    '"eth0" . "eth0" . ipv6 : jump internal-internal_6 }'
                 ),
                 (
                     f'{p} forward_catchall_input_zones '
-                    '{ "eth0" : jump internal-public }'
+                    '{ "eth0" . ipv4 : jump internal-public_4, '
+                    '"eth0" . ipv6 : jump internal-public_6 }'
                 ),
                 (
                     f'{p} forward_catchall_output_zones '
-                    '{ "eth0" : jump public-internal }'
+                    '{ "eth0" . ipv4 : jump public-internal_4, '
+                    '"eth0" . ipv6 : jump public-internal_6 }'
                 ),
             ],
         )

@@ -311,7 +311,9 @@ class TestDeadChainOmission(unittest.TestCase):
             foomuuri.output_zone2zone_rules(
                 {('localhost', 'localhost'): [extra_rule, default_rule]}, []
             )
-        self.assertIn('chain localhost-localhost {', out)
+        self.assertNotIn('chain localhost-localhost {', out)
+        self.assertIn('chain localhost-localhost_4 {', out)
+        self.assertIn('chain localhost-localhost_6 {', out)
 
         # 3. Zonemap targeting localhost -> emitted
         out = []
@@ -324,7 +326,9 @@ class TestDeadChainOmission(unittest.TestCase):
             foomuuri.output_zone2zone_rules(
                 {('localhost', 'localhost'): [default_rule]}, zmap
             )
-        self.assertIn('chain localhost-localhost {', out)
+        self.assertNotIn('chain localhost-localhost {', out)
+        self.assertIn('chain localhost-localhost_4 {', out)
+        self.assertIn('chain localhost-localhost_6 {', out)
 
     def test_output_zone_orders_conntrack_and_icmp_safely(self):
         """Keep -conntrack and non-pure/rate-limited ICMP before ct state."""

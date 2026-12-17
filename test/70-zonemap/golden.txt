@@ -61,7 +61,7 @@ table inet foomuuri {
 
 	chain input {
 		type filter hook input priority filter + 5
-		iifname vmap @input_zones
+		iifname . meta nfproto vmap @input_zones
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "INPUT DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "INPUT DROP " level info flags skuid
 		drop
@@ -69,7 +69,7 @@ table inet foomuuri {
 
 	chain output {
 		type filter hook output priority filter + 5
-		oifname vmap @output_zones
+		oifname . meta nfproto vmap @output_zones
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		ip6 saddr :: icmpv6 type mld2-listener-report accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "OUTPUT REJECT " level info flags skuid
@@ -79,37 +79,33 @@ table inet foomuuri {
 
 	chain forward {
 		type filter hook forward priority filter + 5
-		iifname . oifname vmap @forward_zones
+		iifname . oifname . meta nfproto vmap @forward_zones
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "FORWARD DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "FORWARD DROP " level info flags skuid
 		drop
 	}
 
 	map input_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
 		}
 	}
 
 	map output_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
 		}
 	}
 
 	map forward_zones {
-		type ifname . ifname : verdict
+		type ifname . ifname . nf_proto : verdict
 		elements = {
-			"lo" . "lo" : accept,
-		}
-	}
-
-	chain localhost-public {
-		meta nfproto vmap {
-			ipv4 : goto localhost-public_4,
-			ipv6 : goto localhost-public_6
+			"lo" . "lo" . ipv4 : accept,
+			"lo" . "lo" . ipv6 : accept,
 		}
 	}
 
@@ -138,13 +134,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain localhost-a {
-		meta nfproto vmap {
-			ipv4 : goto localhost-a_4,
-			ipv6 : goto localhost-a_6
-		}
-	}
-
 	chain localhost-a_4 {
 		tcp dport 1001 goto b-a_4
 		ct state established,related accept
@@ -164,13 +153,6 @@ table inet foomuuri {
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-a REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
-	}
-
-	chain localhost-b {
-		meta nfproto vmap {
-			ipv4 : goto localhost-b_4,
-			ipv6 : goto localhost-b_6
-		}
 	}
 
 	chain localhost-b_4 {
@@ -196,13 +178,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain localhost-combine_orig_1 {
-		meta nfproto vmap {
-			ipv4 : goto localhost-combine_orig_1_4,
-			ipv6 : goto localhost-combine_orig_1_6
-		}
-	}
-
 	chain localhost-combine_orig_1_4 {
 		tcp dport 1000 goto localhost-a_4
 		tcp dport 1001 goto b-combine_orig_1_4
@@ -224,13 +199,6 @@ table inet foomuuri {
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-combine_orig_1 REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
-	}
-
-	chain localhost-combine_orig_2 {
-		meta nfproto vmap {
-			ipv4 : goto localhost-combine_orig_2_4,
-			ipv6 : goto localhost-combine_orig_2_6
-		}
 	}
 
 	chain localhost-combine_orig_2_4 {
@@ -256,13 +224,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain localhost-combine_new {
-		meta nfproto vmap {
-			ipv4 : goto localhost-combine_new_4,
-			ipv6 : goto localhost-combine_new_6
-		}
-	}
-
 	chain localhost-combine_new_4 {
 		tcp dport 1000 goto localhost-a_4
 		tcp dport 1001 goto b-combine_new_4
@@ -284,13 +245,6 @@ table inet foomuuri {
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-combine_new REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
-	}
-
-	chain public-localhost {
-		meta nfproto vmap {
-			ipv4 : goto public-localhost_4,
-			ipv6 : goto public-localhost_6
-		}
 	}
 
 	chain public-localhost_4 {
@@ -318,13 +272,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain public-public {
-		meta nfproto vmap {
-			ipv4 : goto public-public_4,
-			ipv6 : goto public-public_6
-		}
 	}
 
 	chain public-public_4 {
@@ -355,13 +302,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain public-a {
-		meta nfproto vmap {
-			ipv4 : goto public-a_4,
-			ipv6 : goto public-a_6
-		}
-	}
-
 	chain public-a_4 {
 		tcp dport 1001 goto b-a_4
 		tcp dport 1011 goto b-a_4
@@ -384,13 +324,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-a DROP " level info flags skuid
 		drop
-	}
-
-	chain public-b {
-		meta nfproto vmap {
-			ipv4 : goto public-b_4,
-			ipv6 : goto public-b_6
-		}
 	}
 
 	chain public-b_4 {
@@ -419,13 +352,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain public-combine_orig_1 {
-		meta nfproto vmap {
-			ipv4 : goto public-combine_orig_1_4,
-			ipv6 : goto public-combine_orig_1_6
-		}
-	}
-
 	chain public-combine_orig_1_4 {
 		tcp dport 1000 goto public-a_4
 		tcp dport 1001 goto b-combine_orig_1_4
@@ -450,13 +376,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-combine_orig_1 DROP " level info flags skuid
 		drop
-	}
-
-	chain public-combine_orig_2 {
-		meta nfproto vmap {
-			ipv4 : goto public-combine_orig_2_4,
-			ipv6 : goto public-combine_orig_2_6
-		}
 	}
 
 	chain public-combine_orig_2_4 {
@@ -485,13 +404,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain public-combine_new {
-		meta nfproto vmap {
-			ipv4 : goto public-combine_new_4,
-			ipv6 : goto public-combine_new_6
-		}
-	}
-
 	chain public-combine_new_4 {
 		tcp dport 1000 goto public-a_4
 		tcp dport 1001 goto b-combine_new_4
@@ -518,13 +430,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain a-localhost {
-		meta nfproto vmap {
-			ipv4 : goto a-localhost_4,
-			ipv6 : goto a-localhost_6
-		}
-	}
-
 	chain a-localhost_4 {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-localhost_4
@@ -548,13 +453,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "a-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain a-public {
-		meta nfproto vmap {
-			ipv4 : goto a-public_4,
-			ipv6 : goto a-public_6
-		}
 	}
 
 	chain a-public_4 {
@@ -583,13 +481,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain a-a {
-		meta nfproto vmap {
-			ipv4 : goto a-a_4,
-			ipv6 : goto a-a_6
-		}
-	}
-
 	chain a-a_4 {
 		tcp dport 1001 goto b-a_4
 		ct state established,related accept
@@ -610,13 +501,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "a-a DROP " level info flags skuid
 		drop
-	}
-
-	chain a-b {
-		meta nfproto vmap {
-			ipv4 : goto a-b_4,
-			ipv6 : goto a-b_6
-		}
 	}
 
 	chain a-b_4 {
@@ -643,13 +527,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain a-combine_orig_1 {
-		meta nfproto vmap {
-			ipv4 : goto a-combine_orig_1_4,
-			ipv6 : goto a-combine_orig_1_6
-		}
-	}
-
 	chain a-combine_orig_1_4 {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-combine_orig_1_4
@@ -672,13 +549,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "a-combine_orig_1 DROP " level info flags skuid
 		drop
-	}
-
-	chain a-combine_orig_2 {
-		meta nfproto vmap {
-			ipv4 : goto a-combine_orig_2_4,
-			ipv6 : goto a-combine_orig_2_6
-		}
 	}
 
 	chain a-combine_orig_2_4 {
@@ -705,13 +575,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain a-combine_new {
-		meta nfproto vmap {
-			ipv4 : goto a-combine_new_4,
-			ipv6 : goto a-combine_new_6
-		}
-	}
-
 	chain a-combine_new_4 {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-combine_new_4
@@ -736,13 +599,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain b-localhost {
-		meta nfproto vmap {
-			ipv4 : goto b-localhost_4,
-			ipv6 : goto b-localhost_6
-		}
-	}
-
 	chain b-localhost_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
@@ -764,13 +620,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "b-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain b-public {
-		meta nfproto vmap {
-			ipv4 : goto b-public_4,
-			ipv6 : goto b-public_6
-		}
 	}
 
 	chain b-public_4 {
@@ -797,13 +646,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain b-a {
-		meta nfproto vmap {
-			ipv4 : goto b-a_4,
-			ipv6 : goto b-a_6
-		}
-	}
-
 	chain b-a_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -822,13 +664,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "b-a DROP " level info flags skuid
 		drop
-	}
-
-	chain b-b {
-		meta nfproto vmap {
-			ipv4 : goto b-b_4,
-			ipv6 : goto b-b_6
-		}
 	}
 
 	chain b-b_4 {
@@ -853,13 +688,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain b-combine_orig_1 {
-		meta nfproto vmap {
-			ipv4 : goto b-combine_orig_1_4,
-			ipv6 : goto b-combine_orig_1_6
-		}
-	}
-
 	chain b-combine_orig_1_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
@@ -880,13 +708,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "b-combine_orig_1 DROP " level info flags skuid
 		drop
-	}
-
-	chain b-combine_orig_2 {
-		meta nfproto vmap {
-			ipv4 : goto b-combine_orig_2_4,
-			ipv6 : goto b-combine_orig_2_6
-		}
 	}
 
 	chain b-combine_orig_2_4 {
@@ -911,13 +732,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain b-combine_new {
-		meta nfproto vmap {
-			ipv4 : goto b-combine_new_4,
-			ipv6 : goto b-combine_new_6
-		}
-	}
-
 	chain b-combine_new_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
@@ -938,13 +752,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "b-combine_new DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_1-localhost {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_1-localhost_4,
-			ipv6 : goto combine_orig_1-localhost_6
-		}
 	}
 
 	chain combine_orig_1-localhost_4 {
@@ -972,13 +779,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_orig_1-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_1-public {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_1-public_4,
-			ipv6 : goto combine_orig_1-public_6
-		}
 	}
 
 	chain combine_orig_1-public_4 {
@@ -1009,13 +809,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_orig_1-a {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_1-a_4,
-			ipv6 : goto combine_orig_1-a_6
-		}
-	}
-
 	chain combine_orig_1-a_4 {
 		goto combine_new-a_4
 		tcp dport 1001 goto b-a_4
@@ -1038,13 +831,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_orig_1-a DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_1-b {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_1-b_4,
-			ipv6 : goto combine_orig_1-b_6
-		}
 	}
 
 	chain combine_orig_1-b_4 {
@@ -1073,13 +859,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_orig_1-combine_orig_1 {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_1-combine_orig_1_4,
-			ipv6 : goto combine_orig_1-combine_orig_1_6
-		}
-	}
-
 	chain combine_orig_1-combine_orig_1_4 {
 		goto combine_new-combine_orig_1_4
 		tcp dport 1000 goto combine_orig_1-a_4
@@ -1104,13 +883,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_orig_1-combine_orig_1 DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_1-combine_orig_2 {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_1-combine_orig_2_4,
-			ipv6 : goto combine_orig_1-combine_orig_2_6
-		}
 	}
 
 	chain combine_orig_1-combine_orig_2_4 {
@@ -1139,13 +911,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_orig_1-combine_new {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_1-combine_new_4,
-			ipv6 : goto combine_orig_1-combine_new_6
-		}
-	}
-
 	chain combine_orig_1-combine_new_4 {
 		goto combine_new-combine_new_4
 		tcp dport 1000 goto combine_orig_1-a_4
@@ -1170,13 +935,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_orig_1-combine_new DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_2-localhost {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_2-localhost_4,
-			ipv6 : goto combine_orig_2-localhost_6
-		}
 	}
 
 	chain combine_orig_2-localhost_4 {
@@ -1204,13 +962,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_orig_2-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_2-public {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_2-public_4,
-			ipv6 : goto combine_orig_2-public_6
-		}
 	}
 
 	chain combine_orig_2-public_4 {
@@ -1241,13 +992,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_orig_2-a {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_2-a_4,
-			ipv6 : goto combine_orig_2-a_6
-		}
-	}
-
 	chain combine_orig_2-a_4 {
 		goto combine_new-a_4
 		tcp dport 1001 goto b-a_4
@@ -1270,13 +1014,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_orig_2-a DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_2-b {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_2-b_4,
-			ipv6 : goto combine_orig_2-b_6
-		}
 	}
 
 	chain combine_orig_2-b_4 {
@@ -1305,13 +1042,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_orig_2-combine_orig_1 {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_2-combine_orig_1_4,
-			ipv6 : goto combine_orig_2-combine_orig_1_6
-		}
-	}
-
 	chain combine_orig_2-combine_orig_1_4 {
 		goto combine_new-combine_orig_1_4
 		tcp dport 1000 goto combine_orig_2-a_4
@@ -1336,13 +1066,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_orig_2-combine_orig_1 DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_orig_2-combine_orig_2 {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_2-combine_orig_2_4,
-			ipv6 : goto combine_orig_2-combine_orig_2_6
-		}
 	}
 
 	chain combine_orig_2-combine_orig_2_4 {
@@ -1371,13 +1094,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_orig_2-combine_new {
-		meta nfproto vmap {
-			ipv4 : goto combine_orig_2-combine_new_4,
-			ipv6 : goto combine_orig_2-combine_new_6
-		}
-	}
-
 	chain combine_orig_2-combine_new_4 {
 		goto combine_new-combine_new_4
 		tcp dport 1000 goto combine_orig_2-a_4
@@ -1404,13 +1120,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_new-localhost {
-		meta nfproto vmap {
-			ipv4 : goto combine_new-localhost_4,
-			ipv6 : goto combine_new-localhost_6
-		}
-	}
-
 	chain combine_new-localhost_4 {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-localhost_4
@@ -1434,13 +1143,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_new-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_new-public {
-		meta nfproto vmap {
-			ipv4 : goto combine_new-public_4,
-			ipv6 : goto combine_new-public_6
-		}
 	}
 
 	chain combine_new-public_4 {
@@ -1469,13 +1171,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_new-a {
-		meta nfproto vmap {
-			ipv4 : goto combine_new-a_4,
-			ipv6 : goto combine_new-a_6
-		}
-	}
-
 	chain combine_new-a_4 {
 		tcp dport 1001 goto b-a_4
 		ct state established,related accept
@@ -1496,13 +1191,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_new-a DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_new-b {
-		meta nfproto vmap {
-			ipv4 : goto combine_new-b_4,
-			ipv6 : goto combine_new-b_6
-		}
 	}
 
 	chain combine_new-b_4 {
@@ -1529,13 +1217,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_new-combine_orig_1 {
-		meta nfproto vmap {
-			ipv4 : goto combine_new-combine_orig_1_4,
-			ipv6 : goto combine_new-combine_orig_1_6
-		}
-	}
-
 	chain combine_new-combine_orig_1_4 {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-combine_orig_1_4
@@ -1560,13 +1241,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain combine_new-combine_orig_2 {
-		meta nfproto vmap {
-			ipv4 : goto combine_new-combine_orig_2_4,
-			ipv6 : goto combine_new-combine_orig_2_6
-		}
-	}
-
 	chain combine_new-combine_orig_2_4 {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-combine_orig_2_4
@@ -1589,13 +1263,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "combine_new-combine_orig_2 DROP " level info flags skuid
 		drop
-	}
-
-	chain combine_new-combine_new {
-		meta nfproto vmap {
-			ipv4 : goto combine_new-combine_new_4,
-			ipv6 : goto combine_new-combine_new_6
-		}
 	}
 
 	chain combine_new-combine_new_4 {

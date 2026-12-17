@@ -61,7 +61,7 @@ table inet foomuuri {
 
 	chain input {
 		type filter hook input priority filter + 5
-		iifname vmap @input_zones
+		iifname . meta nfproto vmap @input_zones
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "INPUT DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "INPUT DROP " level info flags skuid
 		drop
@@ -69,7 +69,7 @@ table inet foomuuri {
 
 	chain output {
 		type filter hook output priority filter + 5
-		oifname vmap @output_zones
+		oifname . meta nfproto vmap @output_zones
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		ip6 saddr :: icmpv6 type mld2-listener-report accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "OUTPUT REJECT " level info flags skuid
@@ -79,52 +79,63 @@ table inet foomuuri {
 
 	chain forward {
 		type filter hook forward priority filter + 5
-		iifname . oifname vmap @forward_zones
+		iifname . oifname . meta nfproto vmap @forward_zones
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "FORWARD DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "FORWARD DROP " level info flags skuid
 		drop
 	}
 
 	map input_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
-			"eth0" : jump public-localhost,
-			"eth1" : jump internal-localhost,
-			"eth2" : jump dmz-localhost,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
+			"eth0" . ipv4 : jump public-localhost_4,
+			"eth0" . ipv6 : jump public-localhost_6,
+			"eth1" . ipv4 : jump internal-localhost_4,
+			"eth1" . ipv6 : jump internal-localhost_6,
+			"eth2" . ipv4 : jump dmz-localhost_4,
+			"eth2" . ipv6 : jump dmz-localhost_6,
 		}
 	}
 
 	map output_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
-			"eth0" : jump localhost-public,
-			"eth1" : jump localhost-internal,
-			"eth2" : jump localhost-dmz,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
+			"eth0" . ipv4 : jump localhost-public_4,
+			"eth0" . ipv6 : jump localhost-public_6,
+			"eth1" . ipv4 : jump localhost-internal_4,
+			"eth1" . ipv6 : jump localhost-internal_6,
+			"eth2" . ipv4 : jump localhost-dmz_4,
+			"eth2" . ipv6 : jump localhost-dmz_6,
 		}
 	}
 
 	map forward_zones {
-		type ifname . ifname : verdict
+		type ifname . ifname . nf_proto : verdict
 		elements = {
-			"lo" . "lo" : accept,
-			"eth0" . "eth0" : jump public-public,
-			"eth0" . "eth1" : jump public-internal,
-			"eth0" . "eth2" : jump public-dmz,
-			"eth1" . "eth0" : jump internal-public,
-			"eth1" . "eth1" : jump internal-internal,
-			"eth1" . "eth2" : jump internal-dmz,
-			"eth2" . "eth0" : jump dmz-public,
-			"eth2" . "eth1" : jump dmz-internal,
-			"eth2" . "eth2" : jump dmz-dmz,
-		}
-	}
-
-	chain public-localhost {
-		meta nfproto vmap {
-			ipv4 : goto public-localhost_4,
-			ipv6 : goto public-localhost_6
+			"lo" . "lo" . ipv4 : accept,
+			"lo" . "lo" . ipv6 : accept,
+			"eth0" . "eth0" . ipv4 : jump public-public_4,
+			"eth0" . "eth0" . ipv6 : jump public-public_6,
+			"eth0" . "eth1" . ipv4 : jump public-internal_4,
+			"eth0" . "eth1" . ipv6 : jump public-internal_6,
+			"eth0" . "eth2" . ipv4 : jump public-dmz_4,
+			"eth0" . "eth2" . ipv6 : jump public-dmz_6,
+			"eth1" . "eth0" . ipv4 : jump internal-public_4,
+			"eth1" . "eth0" . ipv6 : jump internal-public_6,
+			"eth1" . "eth1" . ipv4 : jump internal-internal_4,
+			"eth1" . "eth1" . ipv6 : jump internal-internal_6,
+			"eth1" . "eth2" . ipv4 : jump internal-dmz_4,
+			"eth1" . "eth2" . ipv6 : jump internal-dmz_6,
+			"eth2" . "eth0" . ipv4 : jump dmz-public_4,
+			"eth2" . "eth0" . ipv6 : jump dmz-public_6,
+			"eth2" . "eth1" . ipv4 : jump dmz-internal_4,
+			"eth2" . "eth1" . ipv6 : jump dmz-internal_6,
+			"eth2" . "eth2" . ipv4 : jump dmz-dmz_4,
+			"eth2" . "eth2" . ipv6 : jump dmz-dmz_6,
 		}
 	}
 
@@ -153,13 +164,6 @@ table inet foomuuri {
 		tcp dport 22 update @_rate_set_3_6 { ip6 saddr limit rate 5/minute burst 5 packets } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-localhost DROP " level info flags skuid
 		drop
-	}
-
-	chain internal-localhost {
-		meta nfproto vmap {
-			ipv4 : goto internal-localhost_4,
-			ipv6 : goto internal-localhost_6
-		}
 	}
 
 	chain internal-localhost_4 {
@@ -191,13 +195,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain dmz-localhost {
-		meta nfproto vmap {
-			ipv4 : goto dmz-localhost_4,
-			ipv6 : goto dmz-localhost_6
-		}
-	}
-
 	chain dmz-localhost_4 {
 		ct state established,related accept
 		icmp type echo-request accept
@@ -227,13 +224,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain localhost-public {
-		meta nfproto vmap {
-			ipv4 : goto localhost-public_4,
-			ipv6 : goto localhost-public_6
-		}
-	}
-
 	chain localhost-public_4 {
 		ct state established,related accept
 		icmp type echo-request accept
@@ -257,13 +247,6 @@ table inet foomuuri {
 		tcp dport { 22, 443, 53, 80, 853 } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
-	}
-
-	chain internal-public {
-		meta nfproto vmap {
-			ipv4 : goto internal-public_4,
-			ipv6 : goto internal-public_6
-		}
 	}
 
 	chain internal-public_4 {
@@ -292,13 +275,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain dmz-public {
-		meta nfproto vmap {
-			ipv4 : goto dmz-public_4,
-			ipv6 : goto dmz-public_6
-		}
-	}
-
 	chain dmz-public_4 {
 		ct state established,related accept
 		icmp type echo-request accept
@@ -325,13 +301,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain public-internal {
-		meta nfproto vmap {
-			ipv4 : goto public-internal_4,
-			ipv6 : goto public-internal_6
-		}
-	}
-
 	chain public-internal_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -350,13 +319,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "public-internal DROP " level info flags skuid
 		drop
-	}
-
-	chain localhost-internal {
-		meta nfproto vmap {
-			ipv4 : goto localhost-internal_4,
-			ipv6 : goto localhost-internal_6
-		}
 	}
 
 	chain localhost-internal_4 {
@@ -384,13 +346,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain dmz-internal {
-		meta nfproto vmap {
-			ipv4 : goto dmz-internal_4,
-			ipv6 : goto dmz-internal_6
-		}
-	}
-
 	chain dmz-internal_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -409,13 +364,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "dmz-internal REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
-	}
-
-	chain localhost-dmz {
-		meta nfproto vmap {
-			ipv4 : goto localhost-dmz_4,
-			ipv6 : goto localhost-dmz_6
-		}
 	}
 
 	chain localhost-dmz_4 {
@@ -442,13 +390,6 @@ table inet foomuuri {
 		ip6 daddr fe80::/10 udp sport 547 udp dport 546 accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-dmz REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
-	}
-
-	chain public-dmz {
-		meta nfproto vmap {
-			ipv4 : goto public-dmz_4,
-			ipv6 : goto public-dmz_6
-		}
 	}
 
 	chain public-dmz_4 {
@@ -485,13 +426,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain internal-dmz {
-		meta nfproto vmap {
-			ipv4 : goto internal-dmz_4,
-			ipv6 : goto internal-dmz_6
-		}
-	}
-
 	chain internal-dmz_4 {
 		ct state established,related accept
 		icmp type echo-request accept
@@ -518,13 +452,6 @@ table inet foomuuri {
 		reject with icmpx admin-prohibited
 	}
 
-	chain public-public {
-		meta nfproto vmap {
-			ipv4 : goto public-public_4,
-			ipv6 : goto public-public_6
-		}
-	}
-
 	chain public-public_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -545,13 +472,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain internal-internal {
-		meta nfproto vmap {
-			ipv4 : goto internal-internal_4,
-			ipv6 : goto internal-internal_6
-		}
-	}
-
 	chain internal-internal_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -570,13 +490,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "internal-internal DROP " level info flags skuid
 		drop
-	}
-
-	chain dmz-dmz {
-		meta nfproto vmap {
-			ipv4 : goto dmz-dmz_4,
-			ipv6 : goto dmz-dmz_6
-		}
 	}
 
 	chain dmz-dmz_4 {

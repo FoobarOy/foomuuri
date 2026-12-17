@@ -64,13 +64,13 @@ table inet foomuuri {
 
 	chain input {
 		type filter hook input priority filter
-		iifname vmap @input_zones
+		iifname . meta nfproto vmap @input_zones
 		drop
 	}
 
 	chain output {
 		type filter hook output priority filter
-		oifname vmap @output_zones
+		oifname . meta nfproto vmap @output_zones
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		ip6 saddr :: icmpv6 type mld2-listener-report accept
 		reject with icmpx admin-prohibited
@@ -85,43 +85,47 @@ table inet foomuuri {
 	chain forward {
 		type filter hook forward priority filter
 		flow add @fastpath
-		iifname . oifname vmap @forward_zones
+		iifname . oifname . meta nfproto vmap @forward_zones
 		drop
 	}
 
 	map input_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
-			"eth0" : jump public-local,
-			"eth1" : jump internal-local,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
+			"eth0" . ipv4 : jump public-local_4,
+			"eth0" . ipv6 : jump public-local_6,
+			"eth1" . ipv4 : jump internal-local_4,
+			"eth1" . ipv6 : jump internal-local_6,
 		}
 	}
 
 	map output_zones {
-		type ifname : verdict
+		type ifname . nf_proto : verdict
 		elements = {
-			"lo" : accept,
-			"eth0" : jump local-public,
-			"eth1" : jump local-internal,
+			"lo" . ipv4 : accept,
+			"lo" . ipv6 : accept,
+			"eth0" . ipv4 : jump local-public_4,
+			"eth0" . ipv6 : jump local-public_6,
+			"eth1" . ipv4 : jump local-internal_4,
+			"eth1" . ipv6 : jump local-internal_6,
 		}
 	}
 
 	map forward_zones {
-		type ifname . ifname : verdict
+		type ifname . ifname . nf_proto : verdict
 		elements = {
-			"lo" . "lo" : accept,
-			"eth0" . "eth0" : jump public-public,
-			"eth0" . "eth1" : jump public-internal,
-			"eth1" . "eth0" : jump internal-public,
-			"eth1" . "eth1" : jump internal-internal,
-		}
-	}
-
-	chain public-local {
-		meta nfproto vmap {
-			ipv4 : goto public-local_4,
-			ipv6 : goto public-local_6
+			"lo" . "lo" . ipv4 : accept,
+			"lo" . "lo" . ipv6 : accept,
+			"eth0" . "eth0" . ipv4 : jump public-public_4,
+			"eth0" . "eth0" . ipv6 : jump public-public_6,
+			"eth0" . "eth1" . ipv4 : jump public-internal_4,
+			"eth0" . "eth1" . ipv6 : jump public-internal_6,
+			"eth1" . "eth0" . ipv4 : jump internal-public_4,
+			"eth1" . "eth0" . ipv6 : jump internal-public_6,
+			"eth1" . "eth1" . ipv4 : jump internal-internal_4,
+			"eth1" . "eth1" . ipv6 : jump internal-internal_6,
 		}
 	}
 
@@ -146,13 +150,6 @@ table inet foomuuri {
 		log prefix "public->local DROP " group 2 drop
 	}
 
-	chain local-public {
-		meta nfproto vmap {
-			ipv4 : goto local-public_4,
-			ipv6 : goto local-public_6
-		}
-	}
-
 	chain local-public_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -170,13 +167,6 @@ table inet foomuuri {
 		log prefix "local->public REJECT " group 2 reject with icmpx admin-prohibited
 	}
 
-	chain local-internal {
-		meta nfproto vmap {
-			ipv4 : goto local-internal_4,
-			ipv6 : goto local-internal_6
-		}
-	}
-
 	chain local-internal_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -192,13 +182,6 @@ table inet foomuuri {
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		log prefix "local->internal REJECT " group 2 reject with icmpx admin-prohibited
-	}
-
-	chain public-public {
-		meta nfproto vmap {
-			ipv4 : goto public-public_4,
-			ipv6 : goto public-public_6
-		}
 	}
 
 	chain public-public_4 {
@@ -219,13 +202,6 @@ table inet foomuuri {
 		log prefix "public->public DROP " group 2 drop
 	}
 
-	chain public-internal {
-		meta nfproto vmap {
-			ipv4 : goto public-internal_4,
-			ipv6 : goto public-internal_6
-		}
-	}
-
 	chain public-internal_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -242,13 +218,6 @@ table inet foomuuri {
 		jump smurfs_6
 		fib daddr type multicast drop
 		log prefix "public->internal DROP " group 2 drop
-	}
-
-	chain internal-local {
-		meta nfproto vmap {
-			ipv4 : goto internal-local_4,
-			ipv6 : goto internal-local_6
-		}
 	}
 
 	chain internal-local_4 {
@@ -270,13 +239,6 @@ table inet foomuuri {
 		log prefix "internal->local DROP " group 2 drop
 	}
 
-	chain internal-public {
-		meta nfproto vmap {
-			ipv4 : goto internal-public_4,
-			ipv6 : goto internal-public_6
-		}
-	}
-
 	chain internal-public_4 {
 		ct state established,related accept
 		meta l4proto icmp jump allow_icmp_4
@@ -293,13 +255,6 @@ table inet foomuuri {
 		jump smurfs_6
 		fib daddr type multicast drop
 		log prefix "internal->public DROP " group 2 drop
-	}
-
-	chain internal-internal {
-		meta nfproto vmap {
-			ipv4 : goto internal-internal_4,
-			ipv6 : goto internal-internal_6
-		}
 	}
 
 	chain internal-internal_4 {

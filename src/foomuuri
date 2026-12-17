@@ -3208,6 +3208,17 @@ def output_vmap(
     out('}')
 
 
+def output_catchall_jump(szone: str = '', dzone: str = '') -> None:
+    """Output catch-all meta nfproto vmap jump to _4/_6 zone chains."""
+    if catchall := INTERNAL.catch_all_interface_zone:
+        szone = szone or catchall
+        dzone = dzone or catchall
+        out('meta nfproto vmap {')
+        out(f'ipv4 : jump {szone}-{dzone}_4,')
+        out(f'ipv6 : jump {szone}-{dzone}_6')
+        out('}')
+
+
 def output_zone_vmaps(zones: Zones, rules: ZonePairRules) -> None:
     """Output interface verdict maps to jump to correct zone-zone."""
     # Vmap must have interval-flag if there is wildcard-interface ("eth*").
@@ -3220,48 +3231,55 @@ def output_zone_vmaps(zones: Zones, rules: ZonePairRules) -> None:
         for zone, value in zones.items()
         for interface in value
     ]
+    nfprotos = (('ipv4', 4), ('ipv6', 6))
 
     # Incoming zones
     output_vmap(
         'input_zones',
-        'ifname',
+        'ifname . nf_proto',
         has_wildcard,
-        ['"lo" : accept,']
+        [f'"lo" . {proto} : accept,' for proto, _ in nfprotos]
         + [
-            f'"{interface}" : jump {zone}-{localhost},'
+            f'"{interface}" . {proto} : jump {zone}-{localhost}_{ipv},'
             for zone, interface in zone_ifaces
+            for proto, ipv in nfprotos
         ],
     )
 
     # Outgoing zones (jump to lo-lo if it has rules)
-    lo_verdict = (
-        f'jump {localhost}-{localhost}'
-        if len(rules[localhost, localhost]) > 1
-        else 'accept'
-    )
+    has_lo_rules = len(rules[localhost, localhost]) > 1
+    lo_elements = [
+        f'"lo" . {proto} : jump {localhost}-{localhost}_{ipv},'
+        if has_lo_rules
+        else f'"lo" . {proto} : accept,'
+        for proto, ipv in nfprotos
+    ]
     output_vmap(
         'output_zones',
-        'ifname',
+        'ifname . nf_proto',
         has_wildcard,
-        [f'"lo" : {lo_verdict},']
+        lo_elements
         + [
-            f'"{interface}" : jump {localhost}-{zone},'
+            f'"{interface}" . {proto} : jump {localhost}-{zone}_{ipv},'
             for zone, interface in zone_ifaces
+            for proto, ipv in nfprotos
         ],
     )
 
     # Forwarding zones
     output_vmap(
         'forward_zones',
-        'ifname . ifname',
+        'ifname . ifname . nf_proto',
         has_wildcard,
-        ['"lo" . "lo" : accept,']
+        [f'"lo" . "lo" . {proto} : accept,' for proto, _ in nfprotos]
         + [
-            f'"{sinterface}" . "{dinterface}" : jump {szone}-{dzone},'
+            f'"{sinterface}" . "{dinterface}" . {proto} : '
+            f'jump {szone}-{dzone}_{ipv},'
             for szone, svalue in zones.items()
             for dzone, dvalue in zones.items()
             for sinterface in svalue
             for dinterface in dvalue
+            for proto, ipv in nfprotos
         ],
     )
 
@@ -3270,24 +3288,26 @@ def output_zone_vmaps(zones: Zones, rules: ZonePairRules) -> None:
         # From eth0 to *
         output_vmap(
             'forward_catchall_input_zones',
-            'ifname',
+            'ifname . nf_proto',
             has_wildcard,
-            ['"lo" : accept,']
+            [f'"lo" . {proto} : accept,' for proto, _ in nfprotos]
             + [
-                f'"{interface}" : jump {zone}-{catchall},'
+                f'"{interface}" . {proto} : jump {zone}-{catchall}_{ipv},'
                 for zone, interface in zone_ifaces
+                for proto, ipv in nfprotos
             ],
         )
 
         # From * to eth0
         output_vmap(
             'forward_catchall_output_zones',
-            'ifname',
+            'ifname . nf_proto',
             has_wildcard,
-            ['"lo" : accept,']
+            [f'"lo" . {proto} : accept,' for proto, _ in nfprotos]
             + [
-                f'"{interface}" : jump {catchall}-{zone},'
+                f'"{interface}" . {proto} : jump {catchall}-{zone}_{ipv},'
                 for zone, interface in zone_ifaces
+                for proto, ipv in nfprotos
             ],
         )
 
@@ -3306,14 +3326,6 @@ def output_zone2zone_rules(rules: ZonePairRules, zonemap: RuleList) -> None:
             and not localhost_in_zonemap
         ):
             continue
-
-        # Split to zone-zone_4 and zone-zone_6
-        out(f'chain {szone}-{dzone} {{')
-        out('meta nfproto vmap {')
-        out(f'ipv4 : goto {szone}-{dzone}_4,')
-        out(f'ipv6 : goto {szone}-{dzone}_6')
-        out('}')
-        out('}')
 
         # IPv4 and IPv6 chains
         output_zone(zonemap, szone, dzone, rules[szone, dzone], 4)
@@ -3499,22 +3511,16 @@ def output_header(chain_rules: SpecialChainRules) -> None:
     # input/output/forward jump chains
     out('chain input {')
     out(f'type filter hook input priority filter{INTERNAL.priority_offset}')
-    out('iifname vmap @input_zones')
-    if INTERNAL.catch_all_interface_zone:
-        out(
-            f'jump {INTERNAL.catch_all_interface_zone}-{CONFIG.localhost_zone}'
-        )
+    out('iifname . meta nfproto vmap @input_zones')
+    output_catchall_jump(dzone=CONFIG.localhost_zone)
     output_static_chain_logging('input', 'drop')
     out('drop')
     out('}')
 
     out('chain output {')
     out(f'type filter hook output priority filter{INTERNAL.priority_offset}')
-    out('oifname vmap @output_zones')
-    if INTERNAL.catch_all_interface_zone:
-        out(
-            f'jump {CONFIG.localhost_zone}-{INTERNAL.catch_all_interface_zone}'
-        )
+    out('oifname . meta nfproto vmap @output_zones')
+    output_catchall_jump(szone=CONFIG.localhost_zone)
     # IGMP membership report and IPv6 equivalent must be allowed here too as
     # D-Bus interface change event might not be processed yet.
     out('ip protocol igmp ip daddr 224.0.0.22 accept')
@@ -3540,14 +3546,15 @@ def output_header(chain_rules: SpecialChainRules) -> None:
     out(f'type filter hook forward priority filter{INTERNAL.priority_offset}')
     if len(flowtable) > 1:
         out('flow add @fastpath')
-    out('iifname . oifname vmap @forward_zones')
+    out('iifname . oifname . meta nfproto vmap @forward_zones')
     if INTERNAL.catch_all_interface_zone:
-        out('iifname vmap @forward_catchall_input_zones')  # eth0 -> *
-        out('oifname vmap @forward_catchall_output_zones')  # * -> eth0
-        out(  # * -> *
-            f'jump {INTERNAL.catch_all_interface_zone}-'
-            f'{INTERNAL.catch_all_interface_zone}'
-        )
+        out(
+            'iifname . meta nfproto vmap @forward_catchall_input_zones'
+        )  # eth0 -> *
+        out(
+            'oifname . meta nfproto vmap @forward_catchall_output_zones'
+        )  # * -> eth0
+        output_catchall_jump()  # * -> *
     output_static_chain_logging('forward', 'drop')
     out('drop')
     out('}')
@@ -4140,7 +4147,12 @@ def parse_active_interface_zone() -> dict[str, str]:
     ret = {}
     for item in data['nftables']:
         if 'map' in item:
-            for interface, rule in item['map']['elem']:
+            for key, rule in item['map'].get('elem', []):
+                interface = (
+                    key['concat'][0]
+                    if isinstance(key, dict) and 'concat' in key
+                    else key
+                )
                 if interface != 'lo':
                     ret[interface] = rule['jump']['target'].split('-')[0]
     return ret
@@ -4327,34 +4339,39 @@ if HAVE_DBUS:
 
             # Remove from input and output
             out(
-                f'delete element inet foomuuri input_zones {{ "{interface}" }}'
+                f'delete element inet foomuuri input_zones '
+                f'{{ "{interface}" . ipv4, "{interface}" . ipv6 }}'
             )
             out(
                 f'delete element inet foomuuri output_zones '
-                f'{{ "{interface}" }}'
+                f'{{ "{interface}" . ipv4, "{interface}" . ipv6 }}'
             )
 
             # Remove from forward
             for other in interface_zone:
                 out(
                     f'delete element inet foomuuri forward_zones '
-                    f'{{ "{other}" . "{interface}" }}'
+                    f'{{ "{other}" . "{interface}" . ipv4, '
+                    f'"{other}" . "{interface}" . ipv6 }}'
                 )
                 if other != interface:
                     out(
                         f'delete element inet foomuuri forward_zones '
-                        f'{{ "{interface}" . "{other}" }}'
+                        f'{{ "{interface}" . "{other}" . ipv4, '
+                        f'"{interface}" . "{other}" . ipv6 }}'
                     )
 
             # Remove from catch all
             if INTERNAL.catch_all_interface_zone:
                 out(
                     f'delete element inet foomuuri '
-                    f'forward_catchall_input_zones {{ "{interface}" }}'
+                    f'forward_catchall_input_zones '
+                    f'{{ "{interface}" . ipv4, "{interface}" . ipv6 }}'
                 )
                 out(
                     f'delete element inet foomuuri '
-                    f'forward_catchall_output_zones {{ "{interface}" }}'
+                    f'forward_catchall_output_zones '
+                    f'{{ "{interface}" . ipv4, "{interface}" . ipv6 }}'
                 )
 
             return zone
@@ -4370,13 +4387,17 @@ if HAVE_DBUS:
             # Add to input and output
             out(
                 f'add element inet foomuuri input_zones '
-                f'{{ "{interface}" : jump '
-                f'{zone}-{CONFIG.localhost_zone} }}'
+                f'{{ "{interface}" . ipv4 : jump '
+                f'{zone}-{CONFIG.localhost_zone}_4, '
+                f'"{interface}" . ipv6 : jump '
+                f'{zone}-{CONFIG.localhost_zone}_6 }}'
             )
             out(
                 f'add element inet foomuuri output_zones '
-                f'{{ "{interface}" : jump '
-                f'{CONFIG.localhost_zone}-{zone} }}'
+                f'{{ "{interface}" . ipv4 : jump '
+                f'{CONFIG.localhost_zone}-{zone}_4, '
+                f'"{interface}" . ipv6 : jump '
+                f'{CONFIG.localhost_zone}-{zone}_6 }}'
             )
 
             # Add to forward
@@ -4384,17 +4405,24 @@ if HAVE_DBUS:
                 if other != interface:
                     out(
                         f'add element inet foomuuri forward_zones '
-                        f'{{ "{other}" . "{interface}" : '
-                        f'jump {otherzone}-{zone} }}'
+                        f'{{ "{other}" . "{interface}" . ipv4 : '
+                        f'jump {otherzone}-{zone}_4, '
+                        f'"{other}" . "{interface}" . ipv6 : '
+                        f'jump {otherzone}-{zone}_6 }}'
                     )
                     out(
                         f'add element inet foomuuri forward_zones '
-                        f'{{ "{interface}" . "{other}" : '
-                        f'jump {zone}-{otherzone} }}'
+                        f'{{ "{interface}" . "{other}" . ipv4 : '
+                        f'jump {zone}-{otherzone}_4, '
+                        f'"{interface}" . "{other}" . ipv6 : '
+                        f'jump {zone}-{otherzone}_6 }}'
                     )
             out(
                 f'add element inet foomuuri forward_zones '
-                f'{{ "{interface}" . "{interface}" : jump {zone}-{zone} }}'
+                f'{{ "{interface}" . "{interface}" . ipv4 : '
+                f'jump {zone}-{zone}_4, '
+                f'"{interface}" . "{interface}" . ipv6 : '
+                f'jump {zone}-{zone}_6 }}'
             )
 
             # Add to catch all
@@ -4402,14 +4430,18 @@ if HAVE_DBUS:
                 out(
                     f'add element inet foomuuri '
                     f'forward_catchall_input_zones '
-                    f'{{ "{interface}" : jump '
-                    f'{zone}-{INTERNAL.catch_all_interface_zone} }}'
+                    f'{{ "{interface}" . ipv4 : jump '
+                    f'{zone}-{INTERNAL.catch_all_interface_zone}_4, '
+                    f'"{interface}" . ipv6 : jump '
+                    f'{zone}-{INTERNAL.catch_all_interface_zone}_6 }}'
                 )
                 out(
                     f'add element inet foomuuri '
                     f'forward_catchall_output_zones '
-                    f'{{ "{interface}" : jump '
-                    f'{INTERNAL.catch_all_interface_zone}-{zone} }}'
+                    f'{{ "{interface}" . ipv4 : jump '
+                    f'{INTERNAL.catch_all_interface_zone}-{zone}_4, '
+                    f'"{interface}" . ipv6 : jump '
+                    f'{INTERNAL.catch_all_interface_zone}-{zone}_6 }}'
                 )
 
         def change_interface_zone(
