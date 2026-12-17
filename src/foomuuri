@@ -3286,7 +3286,19 @@ def output_zone_vmaps(zones: Zones, rules: ZonePairRules) -> None:
 
 def output_zone2zone_rules(rules: ZonePairRules, zonemap: RuleList) -> None:
     """Output all zone-zone rules for both IPv4 and IPv6."""
+    localhost = CONFIG.localhost_zone
+    localhost_in_zonemap = any(
+        localhost in {rule.new_szone, rule.new_dzone} for rule in zonemap
+    )
     for szone, dzone in rules:
+        # Skip localhost-localhost if it's empty and not used in zonemap
+        if (
+            szone == dzone == localhost
+            and len(rules[szone, dzone]) <= 1
+            and not localhost_in_zonemap
+        ):
+            continue
+
         # Split to zone-zone_4 and zone-zone_6
         out(f'chain {szone}-{dzone} {{')
         out('meta nfproto vmap {')
@@ -3462,7 +3474,7 @@ def output_header(chain_rules: SpecialChainRules) -> None:
     for chain, needed in (
         ('invalid', need_invalid_chain),
         ('smurfs', need_smurfs_chain),
-        ('rpfilter', True),
+        ('rpfilter', 'no' not in CONFIG.rpfilter),
     ):
         if not needed:
             continue
@@ -3669,8 +3681,10 @@ def optimize_accepts() -> None:
             del OUT[linenum]
             continue
         if rules:
-            # Flush to-be-merged list.
-            linenum += merge_accepts(rules, verdict, linenum)
+            # Output to-be-merged list unless current line is unconditional
+            # same verdict, making all preceding pure rules redundant.
+            if line != verdict:
+                linenum += merge_accepts(rules, verdict, linenum)
             rules = []
             verdict = ''
         if parsed:

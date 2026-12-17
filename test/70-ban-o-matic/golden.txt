@@ -156,37 +156,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain localhost-localhost {
-		meta nfproto vmap {
-			ipv4 : goto localhost-localhost_4,
-			ipv6 : goto localhost-localhost_6
-		}
-	}
-
-	chain localhost-localhost_4 {
-		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
-		accept
-	}
-
-	chain localhost-localhost_6 {
-		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
-		accept
-	}
-
 	chain localhost-public {
 		meta nfproto vmap {
 			ipv4 : goto localhost-public_4,

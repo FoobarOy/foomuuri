@@ -1,6 +1,7 @@
 """Unit tests for merge_accepts() and optimize_accepts()."""
 # pylint: disable=import-error
 
+import copy
 import unittest
 from unittest import mock
 
@@ -230,3 +231,97 @@ class TestOptimizeAccepts(unittest.TestCase):
                 '}',
             ],
         )
+
+    def test_drops_redundant_pure_rules_before_matching_bare_verdict(self):
+        """Drop pure rules immediately before an unconditional same verdict."""
+        lines = [
+            'chain localhost-public_4 {',
+            'ip protocol igmp ip daddr 224.0.0.22 accept',
+            'fib daddr type multicast accept',
+            'accept',
+            '}',
+            'chain d-b_4 {',
+            'fib daddr type broadcast drop',
+            'drop',
+            '}',
+            'chain keep_before_log_4 {',
+            'fib daddr type { broadcast, multicast } drop',
+            'log prefix "DROP " level info',
+            'drop',
+            '}',
+            'chain keep_side_effect_4 {',
+            'tcp dport 80 counter accept',
+            'accept',
+            '}',
+        ]
+        self.assertEqual(
+            self._optimize(lines),
+            [
+                'chain localhost-public_4 {',
+                'accept',
+                '}',
+                'chain d-b_4 {',
+                'drop',
+                '}',
+                'chain keep_before_log_4 {',
+                'fib daddr type { broadcast, multicast } drop',
+                'log prefix "DROP " level info',
+                'drop',
+                '}',
+                'chain keep_side_effect_4 {',
+                'tcp dport 80 counter accept',
+                'accept',
+                '}',
+            ],
+        )
+
+
+class TestDeadChainOmission(unittest.TestCase):
+    """Test omitting unused localhost-localhost chains."""
+
+    def test_output_zone2zone_rules_skips_empty_localhost_localhost(self):
+        """Skip localhost-localhost unless it has user rules or zonemap ref."""
+        cfg = copy.deepcopy(foomuuri.CONFIG)
+        state = copy.deepcopy(foomuuri.INTERNAL)
+        state.need_invalid_chain = False
+        default_rule = foomuuri.Rule(statement='accept')
+        extra_rule = foomuuri.Rule(
+            protocol='tcp', dport='22', statement='drop'
+        )
+
+        # 1. Default-only localhost-localhost without zonemap -> omitted
+        out: list[str] = []
+        with (
+            mock.patch.object(foomuuri, 'CONFIG', cfg),
+            mock.patch.object(foomuuri, 'INTERNAL', state),
+            mock.patch.object(foomuuri, 'OUT', out),
+        ):
+            foomuuri.output_zone2zone_rules(
+                {('localhost', 'localhost'): [default_rule]}, []
+            )
+        self.assertEqual(out, [])
+
+        # 2. User rule present -> emitted
+        out = []
+        with (
+            mock.patch.object(foomuuri, 'CONFIG', cfg),
+            mock.patch.object(foomuuri, 'INTERNAL', state),
+            mock.patch.object(foomuuri, 'OUT', out),
+        ):
+            foomuuri.output_zone2zone_rules(
+                {('localhost', 'localhost'): [extra_rule, default_rule]}, []
+            )
+        self.assertIn('chain localhost-localhost {', out)
+
+        # 3. Zonemap targeting localhost -> emitted
+        out = []
+        zmap = [foomuuri.Rule(new_dzone='localhost')]
+        with (
+            mock.patch.object(foomuuri, 'CONFIG', cfg),
+            mock.patch.object(foomuuri, 'INTERNAL', state),
+            mock.patch.object(foomuuri, 'OUT', out),
+        ):
+            foomuuri.output_zone2zone_rules(
+                {('localhost', 'localhost'): [default_rule]}, zmap
+            )
+        self.assertIn('chain localhost-localhost {', out)

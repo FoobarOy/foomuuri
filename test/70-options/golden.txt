@@ -62,12 +62,6 @@ table inet foomuuri {
 		drop
 	}
 
-	chain rpfilter_drop {
-		udp sport 67 udp dport 68 return
-		log prefix "RPFILTER DROP " group 2
-		drop
-	}
-
 	chain input {
 		type filter hook input priority filter
 		iifname vmap @input_zones
@@ -158,37 +152,6 @@ table inet foomuuri {
 		fib daddr type multicast drop
 		tcp dport 22 log prefix "public->local ACCEPT " group 2 accept
 		log prefix "public->local DROP " group 2 drop
-	}
-
-	chain local-local {
-		meta nfproto vmap {
-			ipv4 : goto local-local_4,
-			ipv6 : goto local-local_6
-		}
-	}
-
-	chain local-local_4 {
-		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : jump invalid_drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
-		accept
-	}
-
-	chain local-local_6 {
-		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : jump invalid_drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
-		accept
 	}
 
 	chain local-public {

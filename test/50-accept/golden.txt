@@ -157,8 +157,6 @@ table inet foomuuri {
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
-		fib daddr type multicast accept
-		fib daddr type broadcast accept
 		accept
 	}
 
@@ -171,7 +169,6 @@ table inet foomuuri {
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
-		fib daddr type multicast accept
 		accept
 	}
 
@@ -192,8 +189,6 @@ table inet foomuuri {
 			untracked : jump smurfs_4
 		}
 		fib daddr type multicast drop
-		fib daddr type multicast accept
-		fib daddr type broadcast accept
 		accept
 	}
 
@@ -207,7 +202,6 @@ table inet foomuuri {
 			untracked : jump smurfs_6
 		}
 		fib daddr type multicast drop
-		fib daddr type multicast accept
 		accept
 	}
 
@@ -263,7 +257,6 @@ table inet foomuuri {
 			untracked : jump smurfs_4
 		}
 		fib daddr type broadcast accept
-		fib daddr type multicast drop
 		drop
 	}
 
@@ -276,7 +269,6 @@ table inet foomuuri {
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
-		fib daddr type multicast drop
 		drop
 	}
 
@@ -296,8 +288,6 @@ table inet foomuuri {
 			new : jump smurfs_4,
 			untracked : jump smurfs_4
 		}
-		fib daddr type broadcast drop
-		fib daddr type { broadcast, multicast } drop
 		drop
 	}
 
@@ -310,7 +300,6 @@ table inet foomuuri {
 			new : jump smurfs_6,
 			untracked : jump smurfs_6
 		}
-		fib daddr type multicast drop
 		drop
 	}
 
@@ -331,7 +320,6 @@ table inet foomuuri {
 			untracked : jump smurfs_4
 		}
 		fib daddr type multicast accept
-		fib daddr type broadcast drop
 		drop
 	}
 
@@ -346,37 +334,6 @@ table inet foomuuri {
 		}
 		fib daddr type multicast accept
 		drop
-	}
-
-	chain localhost-localhost {
-		meta nfproto vmap {
-			ipv4 : goto localhost-localhost_4,
-			ipv6 : goto localhost-localhost_6
-		}
-	}
-
-	chain localhost-localhost_4 {
-		meta l4proto icmp jump allow_icmp_4
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_4,
-			untracked : jump smurfs_4
-		}
-		accept
-	}
-
-	chain localhost-localhost_6 {
-		meta l4proto ipv6-icmp jump allow_icmp_6
-		ct state vmap {
-			established : accept,
-			related : accept,
-			invalid : drop,
-			new : jump smurfs_6,
-			untracked : jump smurfs_6
-		}
-		accept
 	}
 
 	chain localhost-a {
