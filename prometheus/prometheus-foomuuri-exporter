@@ -99,10 +99,10 @@ class RulesetCollector(Collector):
     def __init__(self, args):
         """Initialize class."""
         super().__init__()
-        self._set_include = re.compile(args.set_include)
-        self._set_exclude = re.compile(args.set_exclude)
-        self._counter_include = re.compile(args.counter_include)
-        self._counter_exclude = re.compile(args.counter_exclude)
+        self._set_include = args.set_include
+        self._set_exclude = args.set_exclude
+        self._counter_include = args.counter_include
+        self._counter_exclude = args.counter_exclude
 
     @staticmethod
     def _run_nft(cmd: list[str]) -> list[dict] | None:
@@ -208,9 +208,18 @@ class RulesetCollector(Collector):
         yield from self._collect_counters()
 
 
-def main():
-    """Parse arguments and run."""
-    # Command line parser
+def _compile_regex(value: str) -> re.Pattern[str]:
+    """Compile CLI regular expression or raise ArgumentTypeError."""
+    try:
+        return re.compile(value)
+    except re.error as error:
+        raise argparse.ArgumentTypeError(
+            f'invalid regular expression "{value}": {error}'
+        ) from None
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse and validate command line arguments."""
     parser = argparse.ArgumentParser(
         description='Export Foomuuri statistics to Prometheus.'
     )
@@ -250,28 +259,40 @@ def main():
     parser.add_argument(
         '--set-include',
         metavar='REGEXP',
+        type=_compile_regex,
         default='.',  # default all
         help='set names to be included to ruleset size statistics',
     )
     parser.add_argument(
         '--set-exclude',
         metavar='REGEXP',
+        type=_compile_regex,
         default='^_',  # default exclude internal sets
         help='set names to be excluded from ruleset size statistics',
     )
     parser.add_argument(
         '--counter-include',
         metavar='REGEXP',
+        type=_compile_regex,
         default='.',
         help='counter names to be included to ruleset traffic statistics',
     )
     parser.add_argument(
         '--counter-exclude',
         metavar='REGEXP',
+        type=_compile_regex,
         default='$^',
         help='counter names to be excluded from ruleset traffic statistics',
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if bool(args.tls_certificate) != bool(args.tls_key):
+        parser.error('--tls-certificate and --tls-key must be used together')
+    return args
+
+
+def main():
+    """Parse arguments and run."""
+    args = parse_args()
 
     # Register collectors
     if not args.no_monitor_statistics:

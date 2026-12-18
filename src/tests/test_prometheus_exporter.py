@@ -1,11 +1,14 @@
 """Unit tests for prometheus-foomuuri-exporter."""
 # pylint: disable=import-error
 
+import contextlib
 import importlib.abc
 import importlib.machinery
 import importlib.util
+import io
 import json
 import pathlib
+import re
 import subprocess
 import tempfile
 import types
@@ -138,12 +141,7 @@ class TestRulesetCollector(unittest.TestCase):
     def _make_collector(set_exclude='^_'):
         """Create RulesetCollector with default filter regexes."""
         return EXPORTER.RulesetCollector(
-            types.SimpleNamespace(
-                set_include='.',
-                set_exclude=set_exclude,
-                counter_include='.',
-                counter_exclude='$^',
-            )
+            EXPORTER.parse_args(['--set-exclude', set_exclude])
         )
 
     def test_lists_sets_and_counters_separately_with_timeout(self):
@@ -224,3 +222,58 @@ class TestRulesetCollector(unittest.TestCase):
             return_value=subprocess.CompletedProcess([], 1, stdout=''),
         ):
             self.assertEqual(list(collector.collect()), [])
+
+
+@unittest.skipUnless(HAVE_PROMETHEUS, 'prometheus_client not installed')
+class TestParseArgs(unittest.TestCase):
+    """Test prometheus-foomuuri-exporter CLI argument validation."""
+
+    def test_defaults_and_both_tls_flags_accepted(self):
+        """Default flags compile regexes and paired TLS flags succeed."""
+        args = EXPORTER.parse_args([])
+        self.assertIsInstance(args.set_include, re.Pattern)
+        self.assertIsNone(args.tls_certificate)
+        self.assertIsNone(args.tls_key)
+
+        tls_args = EXPORTER.parse_args(
+            ['--tls-certificate', 'cert.pem', '--tls-key', 'key.pem']
+        )
+        self.assertEqual(tls_args.tls_certificate, 'cert.pem')
+        self.assertEqual(tls_args.tls_key, 'key.pem')
+
+    def test_single_tls_flag_rejected(self):
+        """Passing only --tls-certificate or only --tls-key exits with 2."""
+        for argv in (
+            ['--tls-certificate', 'cert.pem'],
+            ['--tls-key', 'key.pem'],
+        ):
+            with self.subTest(argv=argv):
+                stderr = io.StringIO()
+                with (
+                    contextlib.redirect_stderr(stderr),
+                    self.assertRaises(SystemExit) as ctx,
+                ):
+                    EXPORTER.parse_args(argv)
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertIn(
+                    '--tls-certificate and --tls-key must be used together',
+                    stderr.getvalue(),
+                )
+
+    def test_invalid_regex_flag_rejected(self):
+        """Invalid regex on any filter flag exits with argparse error."""
+        for flag in (
+            '--set-include',
+            '--set-exclude',
+            '--counter-include',
+            '--counter-exclude',
+        ):
+            with self.subTest(flag=flag):
+                stderr = io.StringIO()
+                with (
+                    contextlib.redirect_stderr(stderr),
+                    self.assertRaises(SystemExit) as ctx,
+                ):
+                    EXPORTER.parse_args([flag, '[invalid'])
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertIn('invalid regular expression', stderr.getvalue())
