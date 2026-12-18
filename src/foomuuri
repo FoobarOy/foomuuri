@@ -5744,7 +5744,7 @@ class IPListSourceCache(collections.UserDict[str, IPListSourceCacheEntry]):
         for file_key in ('resolve_file', 'iplist_file', 'iplist_manual_file'):
             try:
                 content = state_file(file_key).read_text('utf-8')
-            except OSError:
+            except (OSError, UnicodeDecodeError):
                 continue  # Silently ignore all errors
 
             for line in content.splitlines():
@@ -5761,9 +5761,14 @@ class IPListSourceCache(collections.UserDict[str, IPListSourceCacheEntry]):
                 if len(items) == 12:
                     # iplist_manual_file has expire timestamp. It's almost
                     # in ISO 8601 format, but without timezone 'Z'.
-                    timeout = int(
-                        dt.datetime.fromisoformat(f'{items[11]}Z').timestamp()
-                    )
+                    try:
+                        timeout = int(
+                            dt.datetime.fromisoformat(
+                                f'{items[11]}Z'
+                            ).timestamp()
+                        )
+                    except ValueError:
+                        continue
                 else:
                     timeout = int(time.time()) + parse_duration(items[8], 0)
                 self._ensure_entry(source)['ip'][items[6]] = timeout
