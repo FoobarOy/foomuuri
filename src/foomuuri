@@ -2213,10 +2213,14 @@ def verify_config(config: dict, zones: Zones, rules: ZonePairRules) -> None:
             rules[szone, dzone].append(parse_rule_line(('', rule)))
 
 
-def assign_rate_names(rules: ZonePairRules) -> None:
+def assign_rate_names(
+    rules: ZonePairRules, chain_rules: SpecialChainRules | None = None
+) -> None:
     """Assign anonymous _rate_set_N names to unnamed rate-limited rules."""
     counter = 1
-    for rulelist in rules.values():
+    for rulelist in itertools.chain(
+        rules.values(), (chain_rules or {}).values()
+    ):
         for rule in rulelist:
             for rate in ('saddr_rate', 'daddr_rate', 'saddr_daddr_rate'):
                 if rule[rate] and not rule[f'{rate}_name']:
@@ -2224,7 +2228,9 @@ def assign_rate_names(rules: ZonePairRules) -> None:
                     counter += 1
 
 
-def output_rate_sets(rules: ZonePairRules) -> None:
+def output_rate_sets(
+    rules: ZonePairRules, chain_rules: SpecialChainRules | None = None
+) -> None:
     """Output used saddr_rate/daddr_rate/saddr_daddr_rate sets to ruleset."""
     used_sets = {
         match.group(1)
@@ -2232,7 +2238,9 @@ def output_rate_sets(rules: ZonePairRules) -> None:
         for match in re.finditer(r'(?:add|update) @(\S+) \{', line)
     }
     already_added = set()
-    for rulelist in rules.values():
+    for rulelist in itertools.chain(
+        rules.values(), (chain_rules or {}).values()
+    ):
         for rule in rulelist:
             for rate in ('saddr_rate', 'daddr_rate', 'saddr_daddr_rate'):
                 if not rule[rate]:
@@ -4137,8 +4145,8 @@ def command_start() -> int:
         INTERNAL.permanent_counter_values = get_counter_values() or {}
 
     # Generate output
+    assign_rate_names(rules, chain_rules)
     output_header(chain_rules)
-    assign_rate_names(rules)
     output_zone_vmaps(zones, rules)
     output_zone2zone_rules(rules, zonemap)
     output_special_chains(chain_rules)
@@ -4146,7 +4154,7 @@ def command_start() -> int:
     optimize_final_rules()
     optimize_accepts()
     output_logrates()
-    output_rate_sets(rules)
+    output_rate_sets(rules, chain_rules)
     output_iplist_sets(iplists)
     output_named_counters(rules, chain_rules)
     output_helpers()

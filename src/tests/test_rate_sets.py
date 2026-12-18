@@ -152,3 +152,34 @@ class TestRateAndLograteSets(unittest.TestCase):
         self.assertNotIn('chain lograte_2 {', self.out)
         self.assertNotIn('accept', self.out)
         self.assertIn('return', self.out)
+
+    def test_rate_sets_in_special_chains_are_assigned_and_emitted(self):
+        """Special chain rate rules get _rate_set_N names and set blocks."""
+        r_pre = foomuuri.Rule(
+            protocol='tcp',
+            dport='80',
+            saddr_rate='10/second',
+            statement='drop',
+        )
+        r_rpf = foomuuri.Rule(
+            daddr_rate='5/minute',
+            daddr_rate_name='rpf_lim',
+            statement='accept',
+        )
+        chain_rules = {
+            ('prerouting', 'filter', 'mangle'): [r_pre],
+            ('rpfilter', None, None): [r_rpf],
+        }
+        foomuuri.assign_rate_names({}, chain_rules)
+        self.assertEqual(r_pre.saddr_rate_name, '_rate_set_1')
+        self.assertEqual(r_rpf.daddr_rate_name, 'rpf_lim')
+
+        foomuuri.output_rule_section_no_header([r_pre], 'prerouting')
+        foomuuri.output_rule_section_no_header([r_rpf], 'rpfilter')
+        foomuuri.output_rate_sets({}, chain_rules)
+
+        self.assertNotIn('@None_4', '\n'.join(self.out))
+        self.assertIn('set _rate_set_1_4 {', self.out)
+        self.assertIn('set _rate_set_1_6 {', self.out)
+        self.assertIn('set rpf_lim_4 {', self.out)
+        self.assertIn('set rpf_lim_6 {', self.out)

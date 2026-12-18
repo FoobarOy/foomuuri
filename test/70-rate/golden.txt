@@ -53,6 +53,8 @@ table inet foomuuri {
 	}
 
 	chain rpfilter_drop {
+		update @_rate_set_4_4 { ip saddr limit rate 5/minute } accept
+		update @_rate_set_4_6 { ip6 saddr limit rate 5/minute } accept
 		udp sport 67 udp dport 68 return
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "RPFILTER DROP " level info flags skuid
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "RPFILTER DROP " level info flags skuid
@@ -201,6 +203,12 @@ table inet foomuuri {
 		drop
 	}
 
+	chain filter_prerouting_mangle {
+		type filter hook prerouting priority mangle + 5
+		tcp dport 80 update @_rate_set_3_4 { ip saddr limit rate 10/second burst 20 packets } drop
+		tcp dport 80 update @_rate_set_3_6 { ip6 saddr limit rate 10/second burst 20 packets } drop
+	}
+
 	set _lograte_set_4 {
 		type ipv4_addr
 		size 65535
@@ -268,6 +276,34 @@ table inet foomuuri {
 
 	set pair_limit_6 {
 		type ipv6_addr . ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_3_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_3_6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_4_4 {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 1m
+	}
+
+	set _rate_set_4_6 {
+		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
 		timeout 1m
