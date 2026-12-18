@@ -5164,20 +5164,22 @@ def get_file(
     options: IPListSourceOptions,
 ) -> str | None:
     """Read all files and return them as single text."""
-    wildpath = pathlib.Path(remove_filters(wildcard))
-    filenames = sorted(wildpath.parent.glob(wildpath.name))
+    clean_path = remove_filters(wildcard)
+    wildpath = pathlib.Path(clean_path)
+    try:
+        filenames = sorted(wildpath.parent.glob(wildpath.name))
+    except (OSError, ValueError) as error:
+        warning(f'Can\'t read iplist file "{clean_path}": {error}')
+        return None
     if not filenames:
         if not options.missing_ok:
-            warning(
-                f'Can\'t read iplist file "{remove_filters(wildcard)}": '
-                f'No such file'
-            )
+            warning(f'Can\'t read iplist file "{clean_path}": No such file')
         return None
     text = ''
     for filename in filenames:
         try:
             content = filename.read_text(encoding='utf-8')
-        except PermissionError as error:
+        except (OSError, UnicodeDecodeError) as error:
             warning(f'Can\'t read iplist file "{filename}": {error}')
             return None
         text = text + '\n' + content
