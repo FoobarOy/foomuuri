@@ -3,7 +3,7 @@ delete table inet foomuuri
 
 table inet foomuuri {
 
-	chain allow_icmp_4 {
+	chain icmp_allow_4 {
 		icmp type {
 			destination-unreachable,  # 3, Destination Unreachable
 			time-exceeded,            # 11, Time Exceeded
@@ -11,7 +11,7 @@ table inet foomuuri {
 		} accept
 	}
 
-	chain allow_icmp_6 {
+	chain icmp_allow_6 {
 		icmpv6 type {
 			destination-unreachable,  # 1, Destination Unreachable
 			packet-too-big,           # 2, Packet Too Big
@@ -111,7 +111,7 @@ table inet foomuuri {
 
 	chain localhost-public_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -127,7 +127,7 @@ table inet foomuuri {
 
 	chain localhost-public_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		tcp dport 1001 jump lograte_8
@@ -142,7 +142,7 @@ table inet foomuuri {
 
 	chain public-localhost_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
@@ -153,7 +153,7 @@ table inet foomuuri {
 
 	chain public-localhost_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -163,7 +163,7 @@ table inet foomuuri {
 
 	chain public-public_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -173,7 +173,7 @@ table inet foomuuri {
 
 	chain public-public_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop

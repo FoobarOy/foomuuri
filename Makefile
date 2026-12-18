@@ -40,7 +40,6 @@ install:
 	install -m 0644 etc/50-foomuuri.conf $(DESTDIR)/usr/lib/sysctl.d/50-foomuuri.conf
 	mkdir -p $(DESTDIR)/usr/share/foomuuri/
 	install -m 0644 etc/default.services.conf $(DESTDIR)/usr/share/foomuuri/
-	install -m 0644 etc/static.nft $(DESTDIR)/usr/share/foomuuri/
 	install -m 0644 etc/block.fw $(DESTDIR)/usr/share/foomuuri/
 	mkdir -p $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/
 	install -m 0644 systemd/foomuuri.service $(DESTDIR)$(SYSTEMD_SYSTEM_LOCATION)/

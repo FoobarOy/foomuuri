@@ -3,7 +3,7 @@ delete table inet foomuuri
 
 table inet foomuuri {
 
-	chain allow_icmp_4 {
+	chain icmp_allow_4 {
 		icmp type {
 			destination-unreachable,  # 3, Destination Unreachable
 			time-exceeded,            # 11, Time Exceeded
@@ -11,7 +11,7 @@ table inet foomuuri {
 		} accept
 	}
 
-	chain allow_icmp_6 {
+	chain icmp_allow_6 {
 		icmpv6 type {
 			destination-unreachable,  # 1, Destination Unreachable
 			packet-too-big,           # 2, Packet Too Big
@@ -131,7 +131,7 @@ table inet foomuuri {
 
 	chain public-local_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
@@ -142,7 +142,7 @@ table inet foomuuri {
 
 	chain public-local_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -152,7 +152,7 @@ table inet foomuuri {
 
 	chain local-public_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -161,7 +161,7 @@ table inet foomuuri {
 
 	chain local-public_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		log prefix "local->public REJECT " group 2 reject with icmpx admin-prohibited
@@ -169,7 +169,7 @@ table inet foomuuri {
 
 	chain local-internal_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -178,7 +178,7 @@ table inet foomuuri {
 
 	chain local-internal_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		log prefix "local->internal REJECT " group 2 reject with icmpx admin-prohibited
@@ -186,7 +186,7 @@ table inet foomuuri {
 
 	chain public-public_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -195,7 +195,7 @@ table inet foomuuri {
 
 	chain public-public_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -204,7 +204,7 @@ table inet foomuuri {
 
 	chain public-internal_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -213,7 +213,7 @@ table inet foomuuri {
 
 	chain public-internal_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -222,7 +222,7 @@ table inet foomuuri {
 
 	chain internal-local_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
@@ -232,7 +232,7 @@ table inet foomuuri {
 
 	chain internal-local_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -241,7 +241,7 @@ table inet foomuuri {
 
 	chain internal-public_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -250,7 +250,7 @@ table inet foomuuri {
 
 	chain internal-public_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -259,7 +259,7 @@ table inet foomuuri {
 
 	chain internal-internal_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -268,7 +268,7 @@ table inet foomuuri {
 
 	chain internal-internal_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
 		jump smurfs_6
 		fib daddr type multicast drop

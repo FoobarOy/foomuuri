@@ -3,7 +3,7 @@ delete table inet foomuuri
 
 table inet foomuuri {
 
-	chain allow_icmp_4 {
+	chain icmp_allow_4 {
 		icmp type {
 			destination-unreachable,  # 3, Destination Unreachable
 			time-exceeded,            # 11, Time Exceeded
@@ -11,7 +11,7 @@ table inet foomuuri {
 		} accept
 	}
 
-	chain allow_icmp_6 {
+	chain icmp_allow_6 {
 		icmpv6 type {
 			destination-unreachable,  # 1, Destination Unreachable
 			packet-too-big,           # 2, Packet Too Big
@@ -114,7 +114,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-public_4
 		tcp dport 1010 goto localhost-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -127,7 +127,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-public_6
 		tcp dport 1010 goto localhost-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
@@ -137,7 +137,7 @@ table inet foomuuri {
 	chain localhost-a_4 {
 		tcp dport 1001 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -148,7 +148,7 @@ table inet foomuuri {
 	chain localhost-a_6 {
 		tcp dport 1001 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-a REJECT " level info flags skuid
@@ -159,7 +159,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_4
 		tcp dport 1001 goto b-b_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -171,7 +171,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_6
 		tcp dport 1001 goto b-b_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-b REJECT " level info flags skuid
@@ -182,7 +182,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_4
 		tcp dport 1001 goto b-combine_orig_1_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -194,7 +194,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_6
 		tcp dport 1001 goto b-combine_orig_1_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-combine_orig_1 REJECT " level info flags skuid
@@ -205,7 +205,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_4
 		tcp dport 1001 goto b-combine_orig_2_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -217,7 +217,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_6
 		tcp dport 1001 goto b-combine_orig_2_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-combine_orig_2 REJECT " level info flags skuid
@@ -228,7 +228,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_4
 		tcp dport 1001 goto b-combine_new_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.22 accept
@@ -240,7 +240,7 @@ table inet foomuuri {
 		tcp dport 1000 goto localhost-a_6
 		tcp dport 1001 goto b-combine_new_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-combine_new REJECT " level info flags skuid
@@ -252,7 +252,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-localhost_4
 		tcp dport 1011 goto b-localhost_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
@@ -266,7 +266,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-localhost_6
 		tcp dport 1011 goto b-localhost_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -280,7 +280,7 @@ table inet foomuuri {
 		tcp dport 1010 goto public-a_4
 		tcp dport 1011 goto b-public_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -294,7 +294,7 @@ table inet foomuuri {
 		tcp dport 1010 goto public-a_6
 		tcp dport 1011 goto b-public_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -306,7 +306,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-a_4
 		tcp dport 1011 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -318,7 +318,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-a_6
 		tcp dport 1011 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -331,7 +331,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-b_4
 		tcp dport 1011 goto b-b_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -344,7 +344,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-b_6
 		tcp dport 1011 goto b-b_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -357,7 +357,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-combine_orig_1_4
 		tcp dport 1011 goto b-combine_orig_1_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -370,7 +370,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-combine_orig_1_6
 		tcp dport 1011 goto b-combine_orig_1_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -383,7 +383,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-combine_orig_2_4
 		tcp dport 1011 goto b-combine_orig_2_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -396,7 +396,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-combine_orig_2_6
 		tcp dport 1011 goto b-combine_orig_2_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -409,7 +409,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-combine_new_4
 		tcp dport 1011 goto b-combine_new_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -422,7 +422,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-combine_new_6
 		tcp dport 1011 goto b-combine_new_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -434,7 +434,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-localhost_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
@@ -447,7 +447,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_6
 		tcp dport 1001 goto b-localhost_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -460,7 +460,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-public_4
 		tcp dport 1010 goto a-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -473,7 +473,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-public_6
 		tcp dport 1010 goto a-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -484,7 +484,7 @@ table inet foomuuri {
 	chain a-a_4 {
 		tcp dport 1001 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -495,7 +495,7 @@ table inet foomuuri {
 	chain a-a_6 {
 		tcp dport 1001 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -507,7 +507,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-b_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -519,7 +519,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_6
 		tcp dport 1001 goto b-b_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -531,7 +531,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-combine_orig_1_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -543,7 +543,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_6
 		tcp dport 1001 goto b-combine_orig_1_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -555,7 +555,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-combine_orig_2_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -567,7 +567,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_6
 		tcp dport 1001 goto b-combine_orig_2_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -579,7 +579,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_4
 		tcp dport 1001 goto b-combine_new_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -591,7 +591,7 @@ table inet foomuuri {
 		tcp dport 1000 goto a-a_6
 		tcp dport 1001 goto b-combine_new_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -602,7 +602,7 @@ table inet foomuuri {
 	chain b-localhost_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
@@ -614,7 +614,7 @@ table inet foomuuri {
 	chain b-localhost_6 {
 		tcp dport 1000 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -626,7 +626,7 @@ table inet foomuuri {
 		tcp dport 1000 goto b-a_4
 		tcp dport 1010 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -638,7 +638,7 @@ table inet foomuuri {
 		tcp dport 1000 goto b-a_6
 		tcp dport 1010 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -648,7 +648,7 @@ table inet foomuuri {
 
 	chain b-a_4 {
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -658,7 +658,7 @@ table inet foomuuri {
 
 	chain b-a_6 {
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -669,7 +669,7 @@ table inet foomuuri {
 	chain b-b_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -680,7 +680,7 @@ table inet foomuuri {
 	chain b-b_6 {
 		tcp dport 1000 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -691,7 +691,7 @@ table inet foomuuri {
 	chain b-combine_orig_1_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -702,7 +702,7 @@ table inet foomuuri {
 	chain b-combine_orig_1_6 {
 		tcp dport 1000 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -713,7 +713,7 @@ table inet foomuuri {
 	chain b-combine_orig_2_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -724,7 +724,7 @@ table inet foomuuri {
 	chain b-combine_orig_2_6 {
 		tcp dport 1000 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -735,7 +735,7 @@ table inet foomuuri {
 	chain b-combine_new_4 {
 		tcp dport 1000 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -746,7 +746,7 @@ table inet foomuuri {
 	chain b-combine_new_6 {
 		tcp dport 1000 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -870,7 +870,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-localhost_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		ip protocol igmp ip daddr 224.0.0.1 accept
@@ -883,7 +883,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_6
 		tcp dport 1001 goto b-localhost_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -896,7 +896,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-public_4
 		tcp dport 1010 goto combine_new-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -909,7 +909,7 @@ table inet foomuuri {
 		tcp dport 1001 goto b-public_6
 		tcp dport 1010 goto combine_new-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -920,7 +920,7 @@ table inet foomuuri {
 	chain combine_new-a_4 {
 		tcp dport 1001 goto b-a_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -931,7 +931,7 @@ table inet foomuuri {
 	chain combine_new-a_6 {
 		tcp dport 1001 goto b-a_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -943,7 +943,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-b_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -955,7 +955,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_6
 		tcp dport 1001 goto b-b_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -967,7 +967,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-combine_orig_1_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -979,7 +979,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_6
 		tcp dport 1001 goto b-combine_orig_1_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -991,7 +991,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-combine_orig_2_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -1003,7 +1003,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_6
 		tcp dport 1001 goto b-combine_orig_2_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop
@@ -1015,7 +1015,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_4
 		tcp dport 1001 goto b-combine_new_4
 		ct state established,related accept
-		meta l4proto icmp jump allow_icmp_4
+		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		jump smurfs_4
 		fib daddr type { broadcast, multicast } drop
@@ -1027,7 +1027,7 @@ table inet foomuuri {
 		tcp dport 1000 goto combine_new-a_6
 		tcp dport 1001 goto b-combine_new_6
 		ct state established,related accept
-		meta l4proto ipv6-icmp jump allow_icmp_6
+		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		jump smurfs_6
 		fib daddr type multicast drop

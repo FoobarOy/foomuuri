@@ -201,7 +201,7 @@ class TestOptimizeAccepts(unittest.TestCase):
     ):
         """Keep multiline sets, vmaps, != comparisons; drop bare continue."""
         lines = [
-            'chain allow_icmp_4 {',
+            'chain icmp_allow_4 {',
             'icmp type {',
             'destination-unreachable,',
             '} accept',
@@ -218,7 +218,7 @@ class TestOptimizeAccepts(unittest.TestCase):
         self.assertEqual(
             self._optimize(lines),
             [
-                'chain allow_icmp_4 {',
+                'chain icmp_allow_4 {',
                 'icmp type {',
                 'destination-unreachable,',
                 '} accept',
@@ -369,7 +369,7 @@ class TestDeadChainOmission(unittest.TestCase):
         )
         self.assertLess(
             out_plain.index('icmp type echo-request accept'),
-            out_plain.index('meta l4proto icmp jump allow_icmp_4'),
+            out_plain.index('meta l4proto icmp jump icmp_allow_4'),
         )
 
         # 2. Rate-limited ping stays before ct established,related accept

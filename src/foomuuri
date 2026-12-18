@@ -3144,7 +3144,7 @@ def output_zone(
     output_cast(None, szone, dzone, rules, ipv, after_conntrack=False)
 
     # Connection tracking and ICMP.
-    # Evaluate "ct state established,related accept" before allow_icmp so
+    # Evaluate "ct state established,related accept" before icmp_allow so
     # established traffic skips ICMP checks; keep user ICMP rules before it
     # when they have -conntrack, drop/reject, rate limits, counters, or log.
     icmp_lines, icmp_before_ct = output_icmp(szone, dzone, rules, ipv)
@@ -3154,7 +3154,7 @@ def output_zone(
     if not icmp_before_ct:
         OUT.extend(icmp_lines)
     l4proto = 'icmp' if ipv == 4 else 'ipv6-icmp'
-    out(f'meta l4proto {l4proto} jump allow_icmp_{ipv}')
+    out(f'meta l4proto {l4proto} jump icmp_allow_{ipv}')
     invalid_verdict = (
         'jump invalid_drop' if INTERNAL.need_invalid_chain else 'drop'
     )
@@ -3533,6 +3533,75 @@ def needs_drop_chain(chain: str, chain_rules: SpecialChainRules) -> bool:
     )
 
 
+def output_icmp_allow() -> None:
+    """Output built-in icmp_allow_4 and icmp_allow_6 chains."""
+    for line in (
+        'chain icmp_allow_4 {',
+        'icmp type {',
+        'destination-unreachable,  # 3, Destination Unreachable',
+        'time-exceeded,            # 11, Time Exceeded',
+        'parameter-problem         # 12, Parameter Problem',
+        '} accept',
+        '}',
+        'chain icmp_allow_6 {',
+        'icmpv6 type {',
+        'destination-unreachable,  # 1, Destination Unreachable',
+        'packet-too-big,           # 2, Packet Too Big',
+        'time-exceeded,            # 3, Time Exceeded',
+        'parameter-problem         # 4, Parameter Problem',
+        '} accept',
+        'ip6 hoplimit 255 icmpv6 type {',
+        'nd-router-solicit,        # 133, Router Solicitation',
+        'nd-neighbor-solicit,      # 135, Neighbor Solicitation',
+        'nd-neighbor-advert,       # 136, Neighbor Advertisement',
+        (
+            'ind-neighbor-solicit,     # 141, Inverse Neighbor Discovery '
+            'Solicitation Message'
+        ),
+        (
+            'ind-neighbor-advert       # 142, Inverse Neighbor Discovery '
+            'Advertisement Message'
+        ),
+        '} accept',
+        'ip6 hoplimit 255 icmpv6 type . ip6 saddr {',
+        'nd-router-advert . fe80::/10,      # 134, Router Advertisement',
+        (
+            '148 . fe80::/10,                   # 148, Certification Path '
+            'Solicitation Message'
+        ),
+        '148 . ::,',
+        (
+            '149 . fe80::/10                    # 149, Certification Path '
+            'Advertisement Message'
+        ),
+        '} accept',
+        'ip6 hoplimit 1 icmpv6 type . ip6 saddr {',
+        'mld-listener-query . fe80::/10,    # 130, Multicast Listener Query',
+        'mld-listener-report . fe80::/10,   # 131, Multicast Listener Report',
+        'mld-listener-done . fe80::/10,     # 132, Multicast Listener Done',
+        (
+            'mld2-listener-report . fe80::/10,  # 143, Version 2 Multicast '
+            'Listener Report'
+        ),
+        'mld2-listener-report . ::,',
+        (
+            '151 . fe80::/10,                   # 151, Multicast Router '
+            'Advertisement'
+        ),
+        (
+            '152 . fe80::/10,                   # 152, Multicast Router '
+            'Solicitation'
+        ),
+        (
+            '153 . fe80::/10                    # 153, Multicast Router '
+            'Termination'
+        ),
+        '} accept',
+        '}',
+    ):
+        out(line)
+
+
 def output_header(chain_rules: SpecialChainRules) -> None:
     """Output generic nft header."""
     # pylint: disable=too-many-branches
@@ -3558,7 +3627,8 @@ def output_header(chain_rules: SpecialChainRules) -> None:
             if line:
                 out(line)
 
-    # Smurfs and logging chains
+    # Built-in ICMP, smurfs, and logging chains
+    output_icmp_allow()
     need_invalid_chain = needs_drop_chain('invalid', chain_rules)
     need_smurfs_chain = needs_drop_chain('smurfs', chain_rules)
     INTERNAL.need_invalid_chain = need_invalid_chain
