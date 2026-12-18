@@ -7058,6 +7058,8 @@ def parse_config_groups(config: dict, targets: dict) -> dict:
         cfg, fileline = parse_monitor_section(config.pop(section), defaults)
 
         # Verify section
+        if name in targets:
+            warning(f'{fileline}Group "{name}" has the same name as a target')
         if not cfg['target']:
             fail(f'{fileline}Missing "target" keyword in "group {name}"')
         for item in cfg['target']:
@@ -7071,16 +7073,6 @@ def parse_config_groups(config: dict, targets: dict) -> dict:
 def monitor_write_statistics(targets: dict, groups: dict) -> None:
     """Write statistics file."""
     stats = {}
-    for group, cfg in groups.items():
-        stats[group] = {
-            'type': 'group',
-            # Config
-            'target': cfg['target'],
-            # State
-            'state': cfg['state'],
-            'history': [],  # Dummy fields to be compatible with targets
-            'time': [],
-        }
     for target, cfg in targets.items():
         stats[target] = {
             'type': 'target',
@@ -7093,6 +7085,21 @@ def monitor_write_statistics(targets: dict, groups: dict) -> None:
             'state': cfg['state'],
             'history': cfg.get('history', []),
             'time': cfg['time'],  # fping time
+        }
+    for group, cfg in groups.items():
+        key = group
+        index = 1
+        while key in stats:
+            key = f'{group}_{index}'
+            index += 1
+        stats[key] = {
+            'type': 'group',
+            # Config
+            'target': cfg['target'],
+            # State
+            'state': cfg['state'],
+            'history': [],  # Dummy fields to be compatible with targets
+            'time': [],
         }
     save_file(state_file('monitor_statistics_file'), stats)
 

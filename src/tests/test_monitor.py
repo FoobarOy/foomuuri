@@ -233,6 +233,15 @@ class TestParseConfigMonitor(unittest.TestCase):
         groups = foomuuri.parse_config_groups(config, targets)
         self.assertEqual(groups['isp']['down_interval'], 30)
 
+        with unittest.mock.patch('foomuuri.warning') as warn_mock:
+            groups = foomuuri.parse_config_groups(
+                {'group isp1': [('f:3: ', ['target', 'isp1'])]}, targets
+            )
+        self.assertIn('isp1', groups)
+        warn_mock.assert_called_once_with(
+            'f:3: Group "isp1" has the same name as a target'
+        )
+
         for bad in ('0', '-5', 'abc'):
             with self.subTest(value=bad):
                 config = {
@@ -755,3 +764,37 @@ class TestMonitorHelpersAndStatistics(unittest.TestCase):
                 },
             ),
         )
+
+    def test_monitor_write_statistics_renames_colliding_group(self):
+        """Rename group key when a target already uses the same name."""
+        target_cfg = {
+            'consecutive_up': 20,
+            'consecutive_down': 10,
+            'history_up': 80,
+            'history_down': 30,
+            'state': True,
+            'history': [True],
+            'time': [5.0],
+        }
+        targets = {'isp1': target_cfg}
+        with unittest.mock.patch('foomuuri.save_file') as save_mock:
+            foomuuri.monitor_write_statistics(
+                targets, {'isp1': {'target': ['isp1'], 'state': False}}
+            )
+        saved = save_mock.call_args.args[1]
+        self.assertEqual(saved['isp1']['type'], 'target')
+        self.assertEqual(saved['isp1_1']['type'], 'group')
+        self.assertFalse(saved['isp1_1']['state'])
+
+        groups = {
+            'isp1_1': {'target': ['isp1'], 'state': True},
+            'isp1': {'target': ['isp1'], 'state': False},
+        }
+        with unittest.mock.patch('foomuuri.save_file') as save_mock:
+            foomuuri.monitor_write_statistics(targets, groups)
+        saved = save_mock.call_args.args[1]
+        self.assertEqual(saved['isp1']['type'], 'target')
+        self.assertEqual(saved['isp1_1']['type'], 'group')
+        self.assertTrue(saved['isp1_1']['state'])
+        self.assertEqual(saved['isp1_2']['type'], 'group')
+        self.assertFalse(saved['isp1_2']['state'])
