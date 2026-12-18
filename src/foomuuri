@@ -2541,19 +2541,56 @@ def time_match(rule: Rule) -> str:
     return ret
 
 
+# Numeric cgroupv1 classid or range (decimal or hex, e.g. "10", "11-14",
+# "0x100001") matched via "meta cgroup".
+CGROUP_NUMERIC_RE = re.compile(
+    r'^(?:0x[0-9a-fA-F]+|[0-9]+)(?:-(?:0x[0-9a-fA-F]+|[0-9]+))?$'
+)
+
+
 def cgroup_match(rule: Rule) -> str:
     """Parse cgroup to nft."""
     cgroup = rule.cgroup
     if not cgroup:
         return ''
 
-    # cgroup: numeric ("10", "15 16 20-30" or "-42")
-    if ' ' in cgroup or re.search(r'^-?[0-9]', cgroup):
+    values = cgroup.split()
+    compare = ''
+    if len(values) > 1 and Validators.str_comparison_operator(values[0]):
+        compare = '' if values[0] == '==' else f'{values[0]} '
+        values = values[1:]
+
+    # cgroup: numeric ("10", "15 16 20-30", "-42" or "!= 42")
+    if all(
+        CGROUP_NUMERIC_RE.fullmatch(
+            item if compare else item.removeprefix('-')
+        )
+        for item in values
+    ):
         return f'meta cgroup {single_or_set(cgroup, rule.fileline)} '
 
-    # cgroupv2: non-numeric, single value only ("system.slice/sshd.service")
-    level = cgroup.count('/') + 1
-    return f'socket cgroupv2 level {level} "{cgroup}" '
+    # cgroupv2: non-numeric, single value only ("system.slice/sshd.service",
+    # "-user.slice" or "!= user.slice")
+    if len(values) != 1:
+        fail(
+            f'{rule.fileline}Invalid "cgroup" value (only single cgroupv2 '
+            f'path is supported): {cgroup}'
+        )
+    path = values[0]
+    if path.startswith('-'):
+        if compare:
+            fail(f'{rule.fileline}Invalid "cgroup" value: {cgroup}')
+        compare = '!= '
+        path = path.removeprefix('-')
+    if not path or Validators.str_comparison_operator(path):
+        fail(f'{rule.fileline}Invalid "cgroup" value: {cgroup}')
+    if compare not in {'', '!= '}:
+        fail(
+            f'{rule.fileline}Invalid comparison operator for cgroupv2: '
+            f'{cgroup}'
+        )
+    level = path.count('/') + 1
+    return f'socket cgroupv2 level {level} {compare}"{path}" '
 
 
 def get_or_create_lograte(log_nft: str, statement: str) -> str:

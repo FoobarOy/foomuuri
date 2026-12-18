@@ -4,7 +4,7 @@
 import unittest
 import unittest.mock
 
-from foomuuri import parse_rule_line
+from foomuuri import Rule, cgroup_match, parse_rule_line
 
 
 class TestParseRuleLine(unittest.TestCase):
@@ -72,3 +72,52 @@ class TestParseRuleLine(unittest.TestCase):
             with self.subTest(line=line):
                 rule = parse_rule_line(('File line: ', line))
                 self.assertEqual(rule.protocol, expected)
+
+
+class TestCgroupMatch(unittest.TestCase):
+    """Test cgroup_match() classification and formatting."""
+
+    def test_numeric_and_cgroupv2_paths(self):
+        """Classify numeric cgroupv1 IDs vs digit-prefixed/negated cgroupv2."""
+        for value, expected in (
+            ('10', 'meta cgroup 10 '),
+            ('0x100001', 'meta cgroup 0x100001 '),
+            ('15 16 20-30', 'meta cgroup { 15, 16, 20-30 } '),
+            ('-40', 'meta cgroup != 40 '),
+            ('-43 -50-60', 'meta cgroup != { 43, 50-60 } '),
+            ('!= 40', 'meta cgroup != 40 '),
+            ('user.slice', 'socket cgroupv2 level 1 "user.slice" '),
+            (
+                'system.slice/sshd.service',
+                'socket cgroupv2 level 2 "system.slice/sshd.service" ',
+            ),
+            ('100.slice', 'socket cgroupv2 level 1 "100.slice" '),
+            (
+                '00-app.slice/foo.service',
+                'socket cgroupv2 level 2 "00-app.slice/foo.service" ',
+            ),
+            ('-user.slice', 'socket cgroupv2 level 1 != "user.slice" '),
+            ('-100.slice', 'socket cgroupv2 level 1 != "100.slice" '),
+            ('!= user.slice', 'socket cgroupv2 level 1 != "user.slice" '),
+            ('== 100.slice', 'socket cgroupv2 level 1 "100.slice" '),
+        ):
+            with self.subTest(value=value):
+                rule = Rule(cgroup=value, fileline='f:1: ')
+                self.assertEqual(cgroup_match(rule), expected)
+
+    @unittest.mock.patch('foomuuri.fail', side_effect=SystemExit)
+    def test_invalid_cgroupv2_values_rejected(self, fail):
+        """Reject multiple cgroupv2 paths, bad operators, and bare dashes."""
+        for bad in (
+            'user.slice system.slice',
+            '10 user.slice',
+            '< user.slice',
+            '!= -user.slice',
+            '-',
+            '!=',
+        ):
+            with self.subTest(value=bad):
+                rule = Rule(cgroup=bad, fileline='f:1: ')
+                with self.assertRaises(SystemExit):
+                    cgroup_match(rule)
+                fail.assert_called()
