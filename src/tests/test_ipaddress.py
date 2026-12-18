@@ -150,3 +150,33 @@ class TestSuffixMask(unittest.TestCase):
             "File line: Can't mix suffix mask and non-suffix mask "
             'addresses: ::1/-64 2001:db8::1'
         )
+
+
+class TestSingleOrSetQuoting(unittest.TestCase):
+    """Unit tests for quoting modes in single_or_set()."""
+
+    def test_quote_always_quotes_numeric_and_wildcard_interfaces(self):
+        """Interface quoting quotes numeric, dotted, wildcard, dash names."""
+        self.assertEqual(single_or_set('100', quote='always'), '"100"')
+        self.assertEqual(single_or_set('0.100', quote='always'), '"0.100"')
+        self.assertEqual(single_or_set('100*', quote='always'), '"100*"')
+        self.assertEqual(single_or_set('100-200', quote='always'), '"100-200"')
+        self.assertEqual(single_or_set('-100', quote='always'), '!= "100"')
+        self.assertEqual(
+            single_or_set('100 0.100 100*', quote='always'),
+            '{ "0.100", "100", "100*" }',
+        )
+
+    def test_quote_non_numeric_preserves_ids_and_ranges(self):
+        """uid/gid quoting keeps ASCII numeric IDs/ranges unquoted."""
+        self.assertEqual(single_or_set('123', quote='non_numeric'), '123')
+        self.assertEqual(
+            single_or_set('100-200', quote='non_numeric'), '100-200'
+        )
+        self.assertEqual(
+            single_or_set('-1000', quote='non_numeric'), '!= 1000'
+        )
+        self.assertEqual(
+            single_or_set('100-200 root _0 300', quote='non_numeric'),
+            '{ "_0", "root", 100-200, 300 }',
+        )

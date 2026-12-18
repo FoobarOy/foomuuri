@@ -2298,14 +2298,15 @@ def suffix_mask(values: list[str], compare: str, fileline: str = '') -> str:
     return f'& {mask_addr} {compare}{{ {", ".join(unique_addrs)} }}'
 
 
-# Quote value in single_or_set() if this regexp matches.
-QUOTE_VALUE = re.compile(r'[a-zA-Z ]')
+# Numeric ID or numeric range (e.g. "1000" or "100-200") left unquoted for
+# uid/gid in single_or_set(..., quote='non_numeric').
+NUMERIC_OR_RANGE_RE = re.compile(r'^[0-9]+(?:-[0-9]+)?$')
 
 
 def single_or_set(
     data: str | list | set,
     fileline: str = '',
-    quote: bool = False,
+    quote: typing.Literal['', 'always', 'non_numeric'] = '',
 ) -> str:
     """Convert data to nft string containing single item or set."""
     # Convert to list
@@ -2329,12 +2330,16 @@ def single_or_set(
         compare = '!= '
         values = [value.removeprefix('-') for value in values]
 
-    # Quote interface names and similar items to avoid conflict with reserved
-    # words. "inet" is a reserved word but can also be an interface name.
-    # Do not quote numbers, numeric ranges or similar non-alpha values.
-    if quote:
+    # Quote interface names unconditionally ('always') so numeric or wildcard
+    # names like "100", "0.100" or "100*", and reserved words (like "inet")
+    # stay valid nft strings.
+    # Quote uid/gid names ('non_numeric') while keeping numeric IDs/ranges
+    # unquoted.
+    if quote == 'always':
+        values = [f'"{value}"' for value in values]
+    elif quote == 'non_numeric':
         values = [
-            f'"{value}"' if QUOTE_VALUE.search(value) else value
+            value if NUMERIC_OR_RANGE_RE.fullmatch(value) else f'"{value}"'
             for value in values
         ]
 
@@ -2807,7 +2812,7 @@ def parse_interface_names(rule: Rule) -> str:
             ret += 'fib daddr type local '
         else:
             ret += f'{key} '
-            ret += single_or_set(rule[key], rule.fileline, quote=True)
+            ret += single_or_set(rule[key], rule.fileline, quote='always')
             ret += ' '
     return ret
 
@@ -2953,11 +2958,13 @@ def rule_extra_matchers(rule: Rule, ipv: int, tproxy: str) -> str:
         parts.append(f'{ip} dscp {single_or_set(rule.dscp, rule.fileline)} ')
     if rule.uid:
         parts.append(
-            f'meta skuid {single_or_set(rule.uid, rule.fileline, quote=True)} '
+            f'meta skuid '
+            f'{single_or_set(rule.uid, rule.fileline, quote="non_numeric")} '
         )
     if rule.gid:
         parts.append(
-            f'meta skgid {single_or_set(rule.gid, rule.fileline, quote=True)} '
+            f'meta skgid '
+            f'{single_or_set(rule.gid, rule.fileline, quote="non_numeric")} '
         )
     if tproxy:
         parts.append(tproxy)
@@ -3661,7 +3668,7 @@ def output_header(chain_rules: SpecialChainRules) -> None:
     if len(flowtable) > 1:
         out('flowtable fastpath {')
         out(f'hook ingress priority filter{INTERNAL.priority_offset}')
-        out(f'devices = {single_or_set(flowtable, quote=True)}')
+        out(f'devices = {single_or_set(flowtable, quote="always")}')
         if 'hw_offload=yes' in CONFIG.flowtable:
             out('flags offload')
         if 'counter=yes' in CONFIG.flowtable:
@@ -3984,7 +3991,9 @@ def output_rpfilter() -> None:
     )
     interfaces = ''
     if 'yes' not in CONFIG.rpfilter:  # Specific interfaces?
-        interfaces = f'iifname {single_or_set(CONFIG.rpfilter, quote=True)} '
+        interfaces = (
+            f'iifname {single_or_set(CONFIG.rpfilter, quote="always")} '
+        )
     out(
         f'{interfaces}meta ipsec missing fib saddr . mark . iif oif 0 '
         f'jump rpfilter_drop'
