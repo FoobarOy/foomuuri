@@ -404,3 +404,104 @@ class TestDeadChainOmission(unittest.TestCase):
             out_no_ct.index('icmp type echo-request accept'),
             out_no_ct.index('ct state established,related accept'),
         )
+
+
+class TestOptimizeFinalRules(unittest.TestCase):
+    """Test optimize_final_rules() unreachable-rule pruning."""
+
+    @staticmethod
+    def _optimize(lines):
+        """Run optimize_final_rules() on a copy of lines and return result."""
+        buf = list(lines)
+        with mock.patch.object(foomuuri, 'OUT', buf):
+            foomuuri.optimize_final_rules()
+        return buf
+
+    def test_prunes_multiline_blocks_after_unconditional_verdict(self):
+        """Nested { ... } blocks after accept/drop are removed intact."""
+        lines = [
+            'table inet foomuuri {',
+            'chain input {',
+            'accept',
+            'meta nfproto vmap {',
+            'ipv4 : jump public-localhost_4,',
+            'ipv6 : jump public-localhost_6',
+            '}',
+            'icmp type {',
+            'destination-unreachable,',
+            'time-exceeded',
+            '} accept',
+            'drop',
+            '}',
+            'chain after {',
+            'drop',
+            '}',
+            '}',
+        ]
+        self.assertEqual(
+            self._optimize(lines),
+            [
+                'table inet foomuuri {',
+                'chain input {',
+                'accept',
+                '}',
+                'chain after {',
+                'drop',
+                '}',
+                '}',
+            ],
+        )
+
+    def test_ignores_non_chain_blocks_and_nested_lines(self):
+        """Do not prune inside maps/sets or on prefix-matching tokens."""
+        lines = [
+            'map m {',
+            'elements = {',
+            'accept',
+            'other',
+            '}',
+            '}',
+            'chain c {',
+            'meta nfproto vmap {',
+            'accept : drop,',
+            'other : accept',
+            '}',
+            'drop_custom_rule',
+            'reject with icmpx admin-prohibited',
+            'unreachable',
+            '}',
+            'chain zmap {',
+            'goto target_4',
+            'ct state established,related accept',
+            'drop',
+            '}',
+            'chain ret {',
+            'return',
+            'drop',
+            '}',
+        ]
+        self.assertEqual(
+            self._optimize(lines),
+            [
+                'map m {',
+                'elements = {',
+                'accept',
+                'other',
+                '}',
+                '}',
+                'chain c {',
+                'meta nfproto vmap {',
+                'accept : drop,',
+                'other : accept',
+                '}',
+                'drop_custom_rule',
+                'reject with icmpx admin-prohibited',
+                '}',
+                'chain zmap {',
+                'goto target_4',
+                '}',
+                'chain ret {',
+                'return',
+                '}',
+            ],
+        )

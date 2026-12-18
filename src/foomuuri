@@ -3784,11 +3784,43 @@ def optimize_jumps() -> None:
 
 
 def optimize_final_rules() -> None:
-    """Remove unreachable rules from chain after "drop" without matcher."""
+    """Remove unreachable rules from chain after an unconditional verdict."""
+    in_chain = False
+    depth = 0
     linenum = 0
     while linenum < len(OUT):
-        if OUT[linenum].startswith(('accept', 'drop', 'reject', 'queue')):
-            while OUT[linenum + 1] != '}':
+        line = OUT[linenum]
+        if not in_chain:
+            if line.startswith('chain ') and line.endswith('{'):
+                in_chain = True
+                depth = 0
+            linenum += 1
+            continue
+
+        if line.startswith('}'):
+            if depth == 0:
+                in_chain = False
+            else:
+                depth -= 1
+        if line.endswith('{'):
+            depth += 1
+
+        if (
+            in_chain
+            and depth == 0
+            and line
+            and line.split()[0]
+            in {'accept', 'drop', 'reject', 'queue', 'goto', 'return'}
+        ):
+            nested = 0
+            while linenum + 1 < len(OUT):
+                next_line = OUT[linenum + 1]
+                if next_line.startswith('}'):
+                    if nested == 0:
+                        break
+                    nested -= 1
+                if next_line.endswith('{'):
+                    nested += 1
                 del OUT[linenum + 1]
         linenum += 1
 
