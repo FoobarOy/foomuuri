@@ -3,6 +3,7 @@
 
 import copy
 import io
+import itertools
 import pathlib
 import shutil
 import signal
@@ -291,9 +292,16 @@ class TestCommandReloadAndTryReload(_CliTestBase):
         run.assert_called_once()
 
     def test_input_timeout_normal_and_interrupted(self):
-        """input_timeout() returns answer or '' on KeyboardInterrupt/EOF."""
+        """Return answer or '' and always restore prior signal handlers."""
+        sigs = (signal.SIGALRM, signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
+        prev = [object() for _ in sigs]
+        expected_calls = [
+            mock.call(sig, foomuuri.alarm_handler) for sig in sigs
+        ] + list(itertools.starmap(mock.call, zip(sigs, prev, strict=True)))
         with (
-            mock.patch('signal.signal'),
+            mock.patch(
+                'signal.signal', side_effect=[*prev, *prev]
+            ) as sig_mock,
             mock.patch('signal.alarm') as alarm_mock,
             mock.patch('builtins.input', return_value='yes'),
         ):
@@ -301,12 +309,15 @@ class TestCommandReloadAndTryReload(_CliTestBase):
         self.assertEqual(
             alarm_mock.call_args_list, [mock.call(15), mock.call(0)]
         )
+        self.assertEqual(sig_mock.call_args_list, expected_calls)
 
         for exc in (KeyboardInterrupt, EOFError):
             with self.subTest(exc=exc):
                 buf = io.StringIO()
                 with (
-                    mock.patch('signal.signal'),
+                    mock.patch(
+                        'signal.signal', side_effect=[*prev, *prev]
+                    ) as sig_mock,
                     mock.patch('signal.alarm') as alarm_mock,
                     mock.patch('builtins.input', side_effect=exc),
                     mock.patch('sys.stdout', buf),
@@ -316,6 +327,7 @@ class TestCommandReloadAndTryReload(_CliTestBase):
                 self.assertEqual(
                     alarm_mock.call_args_list, [mock.call(5), mock.call(0)]
                 )
+                self.assertEqual(sig_mock.call_args_list, expected_calls)
 
     def test_try_reload_fails_if_old_ruleset_unreadable(self):
         """Abort try-reload when nft fails to read current ruleset."""
@@ -379,8 +391,10 @@ class TestCommandReloadAndTryReload(_CliTestBase):
         for answer, apply_rc, expected_rc in (('no', 0, 2), ('', 1, 3)):
             with self.subTest(answer=answer, apply_rc=apply_rc):
                 buf = io.StringIO()
+                cfg = {'hook': [('f:1: ', ['post_start', '/bin/true'])]}
+                self.state.post_start = []
                 with (
-                    mock.patch('foomuuri.minimal_config'),
+                    mock.patch('foomuuri.minimal_config', return_value=cfg),
                     mock.patch('foomuuri.run_program_pipe', return_value=old),
                     mock.patch('foomuuri.command_reload', return_value=0),
                     mock.patch('foomuuri.input_timeout', return_value=answer),
@@ -394,6 +408,7 @@ class TestCommandReloadAndTryReload(_CliTestBase):
 
                 self.assertEqual(ret, expected_rc)
                 self.assertEqual(self.state.command, 'start')
+                self.assertEqual(self.state.post_start, ['/bin/true'])
                 warn_mock.assert_called_once_with('Revert to old config')
                 apply_mock.assert_called_once_with()
                 saved = foomuuri.state_file('next_file').read_text(

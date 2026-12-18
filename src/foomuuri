@@ -6545,10 +6545,8 @@ def alarm_handler(
 
 def input_timeout(prompt: str, timeout: int) -> str:
     """Ask something from user with timeout."""
-    signal.signal(signal.SIGALRM, alarm_handler)
-    signal.signal(signal.SIGHUP, alarm_handler)
-    signal.signal(signal.SIGINT, alarm_handler)
-    signal.signal(signal.SIGTERM, alarm_handler)
+    signals = (signal.SIGALRM, signal.SIGHUP, signal.SIGINT, signal.SIGTERM)
+    old_handlers = {sig: signal.signal(sig, alarm_handler) for sig in signals}
     signal.alarm(timeout)
     try:
         return input(prompt)
@@ -6557,6 +6555,8 @@ def input_timeout(prompt: str, timeout: int) -> str:
         print('Timeout')
     finally:
         signal.alarm(0)
+        for sig, handler in old_handlers.items():
+            signal.signal(sig, handler)
     return ''
 
 
@@ -6575,7 +6575,7 @@ def command_try_reload() -> int:
     "foomuuri try-reload".
     """
     # Get copy of currently active ruleset
-    minimal_config()
+    config = minimal_config()
     old_rules = run_program_pipe(
         CONFIG.nft_bin + ['list', 'table', 'inet', 'foomuuri'],
         None,
@@ -6613,6 +6613,7 @@ def command_try_reload() -> int:
         state_file('next_file'),
         ['table inet foomuuri', 'delete table inet foomuuri', '', old_rules],
     )
+    parse_config_hook(config)
     INTERNAL.command = 'start'
     return apply_final() + 2  # Always return error
 
