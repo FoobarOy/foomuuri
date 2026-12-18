@@ -122,3 +122,33 @@ class TestRateAndLograteSets(unittest.TestCase):
         self.assertNotIn('chain lograte_2 {', self.out)
         self.assertIn('drop', self.out)
         self.assertIn('accept', self.out)
+
+    def test_return_log_with_log_rate_uses_goto_and_inlines_unconditional(
+        self,
+    ):
+        """'return log' uses goto so return exits the caller, not lograte_N."""
+        r_cond = foomuuri.Rule(statement='return', log='')
+        r_uncond = foomuuri.Rule(statement='return', log='uncond')
+        s_cond = foomuuri.rule_statement('pub', 'loc', r_cond, 4)
+        s_uncond = foomuuri.rule_statement('pub', 'loc', r_uncond, 4)
+        self.assertEqual(s_cond, 'goto lograte_1')
+        self.assertEqual(s_uncond, 'goto lograte_2')
+
+        self.out.extend(
+            [
+                'chain pub-loc_4 {',
+                f'tcp dport 22 {s_cond}',
+                s_uncond,
+                'accept',
+                '}',
+            ]
+        )
+        foomuuri.optimize_jumps()
+        foomuuri.optimize_final_rules()
+        foomuuri.output_logrates()
+
+        self.assertIn('tcp dport 22 goto lograte_1', self.out)
+        self.assertIn('chain lograte_1 {', self.out)
+        self.assertNotIn('chain lograte_2 {', self.out)
+        self.assertNotIn('accept', self.out)
+        self.assertIn('return', self.out)

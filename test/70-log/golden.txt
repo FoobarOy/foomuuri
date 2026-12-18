@@ -120,6 +120,7 @@ table inet foomuuri {
 		tcp dport 1003 jump lograte_3
 		tcp dport 1004 jump lograte_4
 		tcp dport 1005 jump lograte_5
+		tcp dport 1006 goto lograte_6
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
@@ -129,11 +130,12 @@ table inet foomuuri {
 		meta l4proto ipv6-icmp jump allow_icmp_6
 		ct state invalid drop
 		jump smurfs_6
-		tcp dport 1001 jump lograte_7
-		tcp dport 1002 jump lograte_8
-		tcp dport 1003 jump lograte_9
-		tcp dport 1004 jump lograte_10
-		tcp dport 1005 jump lograte_11
+		tcp dport 1001 jump lograte_8
+		tcp dport 1002 jump lograte_9
+		tcp dport 1003 jump lograte_10
+		tcp dport 1004 jump lograte_11
+		tcp dport 1005 jump lograte_12
+		tcp dport 1006 goto lograte_13
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
@@ -204,29 +206,39 @@ table inet foomuuri {
 		accept
 	}
 
-	chain lograte_7 {
+	chain lograte_6 {
+		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "localhost-public RETURN " level info flags skuid
+		return
+	}
+
+	chain lograte_8 {
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public ACCEPT " level info flags skuid
 		accept
 	}
 
-	chain lograte_8 {
+	chain lograte_9 {
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "abc def " level info flags skuid
 		accept
 	}
 
-	chain lograte_9 {
+	chain lograte_10 {
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public ACCEPT:tag " level info flags skuid
 		accept
 	}
 
-	chain lograte_10 {
+	chain lograte_11 {
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost => public: ACCEPT " level info flags skuid
 		accept
 	}
 
-	chain lograte_11 {
+	chain lograte_12 {
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "new level " level crit flags ip options
 		accept
+	}
+
+	chain lograte_13 {
+		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public RETURN " level info flags skuid
+		return
 	}
 
 	set _lograte_set_4 {

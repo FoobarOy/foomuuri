@@ -2609,8 +2609,7 @@ def rule_statement(
         or rule.statement in {'drop', 'notrack'}
         or rule.statement.startswith('reject')
     ):
-        objname = register_helper(rule)
-        prefix += f'ct helper set "{objname}" '
+        prefix += f'ct helper set "{register_helper(rule)}" '
 
     # "counter" in single rule line adds counter to it.
     #
@@ -2659,7 +2658,7 @@ def rule_statement(
             if statement == 'continue':
                 return f'{prefix}{rate}{log_nft}'
             return (
-                f'{prefix}jump '
+                f'{prefix}{"goto" if statement == "return" else "jump"} '
                 f'{get_or_create_lograte(f"{rate}{log_nft}", statement)}'
             )
         prefix += f'{log_nft} '
@@ -2717,7 +2716,7 @@ def output_icmp(
             f'{icmp} type {ping} ',
             f'{icmp} type echo-request ',
         } and statement.startswith(
-            ('accept', 'drop', 'reject', 'jump', 'queue')
+            ('accept', 'drop', 'reject', 'jump', 'goto', 'return', 'queue')
         ):
             has_match_all = True
         elif has_match_all:  # Specific ping rule after match-all rule
@@ -3775,7 +3774,7 @@ def optimize_jumps() -> None:
     linenum = 0
     while linenum < len(OUT):
         line = OUT[linenum]
-        if line.startswith('jump lograte_'):
+        if line.startswith(('jump lograte_', 'goto lograte_')):
             logname = line.split()[1]
             log_nft, statement = INTERNAL.logrates[logname]
             OUT[linenum] = log_nft
