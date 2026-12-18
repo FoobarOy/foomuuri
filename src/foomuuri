@@ -6287,7 +6287,13 @@ def command_counter_reset() -> int:
     command_params = INTERNAL.parameters[1:]
 
     # Reset counter values
-    counters = get_counter_values() or {}
+    counters = get_counter_values()
+    if counters is None:
+        fail("Can't read counter data from kernel")
+        return 1
+    if not counters:
+        fail('No named counters defined in currently active firewall')
+        return 1
     error = 0
     for name in command_params or counters:
         if name not in counters:
