@@ -5088,7 +5088,9 @@ def active_sets() -> set[str]:
         return ret
     for item in data['nftables']:
         if 'set' in item:
-            ret.add(f'@{item["set"]["name"][:-2]}')
+            name = item['set']['name']
+            if name.endswith(('_4', '_6')):
+                ret.add(f'@{name[:-2]}')
     return ret
 
 
