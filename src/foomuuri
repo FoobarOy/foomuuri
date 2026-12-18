@@ -1914,13 +1914,19 @@ def parse_rule_line(fileline_line: tuple[str, list[str]]) -> Rule:
             )
             continue
 
+        # Some start keywords takes only one paramater. Handle them first.
+        if keyword == 'protocol':
+            rule_item_only_one(rule, 'protocol', item)
+            rule.protocol = item
+            keyword = None
+
         # First item after start keyword is always a parameter for it, except
         # for "log" or "counter". Log will have good default value if not
         # defined. Counter without parameter will create anonymous counter.
-        if keyword and not rule[keyword] and keyword not in {'log', 'counter'}:
+        elif (
+            keyword and not rule[keyword] and keyword not in {'log', 'counter'}
+        ):
             rule[keyword] = item
-            if keyword == 'protocol':  # Single word only
-                keyword = None
 
         # Non-start keywords
         elif item in {
@@ -2046,6 +2052,10 @@ def parse_rule_line(fileline_line: tuple[str, list[str]]) -> Rule:
         # Unknown word after non-start keyword
         else:
             fail(f"{fileline}Can't parse line: {' '.join(line)}")
+
+    # Reject dangling keywords that always take parameter.
+    if keyword == 'protocol':
+        fail(f'{fileline}"{keyword}" without value is not valid')
 
     # Use no-op statement "continue" for plain "log" or "counter" rule,
     # everything else defaults to "accept". Also mark them as -conntrack
