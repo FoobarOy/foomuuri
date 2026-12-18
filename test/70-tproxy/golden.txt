@@ -5,41 +5,41 @@ table inet foomuuri {
 
 	chain icmp_allow_4 {
 		icmp type {
-			destination-unreachable,  # 3, Destination Unreachable
-			time-exceeded,            # 11, Time Exceeded
-			parameter-problem         # 12, Parameter Problem
+			destination-unreachable,
+			time-exceeded,
+			parameter-problem
 		} accept
 	}
 
 	chain icmp_allow_6 {
 		icmpv6 type {
-			destination-unreachable,  # 1, Destination Unreachable
-			packet-too-big,           # 2, Packet Too Big
-			time-exceeded,            # 3, Time Exceeded
-			parameter-problem         # 4, Parameter Problem
+			destination-unreachable,
+			packet-too-big,
+			time-exceeded,
+			parameter-problem
 		} accept
 		ip6 hoplimit 255 icmpv6 type {
-			nd-router-solicit,        # 133, Router Solicitation
-			nd-neighbor-solicit,      # 135, Neighbor Solicitation
-			nd-neighbor-advert,       # 136, Neighbor Advertisement
-			ind-neighbor-solicit,     # 141, Inverse Neighbor Discovery Solicitation Message
-			ind-neighbor-advert       # 142, Inverse Neighbor Discovery Advertisement Message
+			nd-router-solicit,
+			nd-neighbor-solicit,
+			nd-neighbor-advert,
+			ind-neighbor-solicit,
+			ind-neighbor-advert
 		} accept
 		ip6 hoplimit 255 icmpv6 type . ip6 saddr {
-			nd-router-advert . fe80::/10,      # 134, Router Advertisement
-			148 . fe80::/10,                   # 148, Certification Path Solicitation Message
+			nd-router-advert . fe80::/10,
+			148 . fe80::/10,
 			148 . ::,
-			149 . fe80::/10                    # 149, Certification Path Advertisement Message
+			149 . fe80::/10
 		} accept
 		ip6 hoplimit 1 icmpv6 type . ip6 saddr {
-			mld-listener-query . fe80::/10,    # 130, Multicast Listener Query
-			mld-listener-report . fe80::/10,   # 131, Multicast Listener Report
-			mld-listener-done . fe80::/10,     # 132, Multicast Listener Done
-			mld2-listener-report . fe80::/10,  # 143, Version 2 Multicast Listener Report
+			mld-listener-query . fe80::/10,
+			mld-listener-report . fe80::/10,
+			mld-listener-done . fe80::/10,
+			mld2-listener-report . fe80::/10,
 			mld2-listener-report . ::,
-			151 . fe80::/10,                   # 151, Multicast Router Advertisement
-			152 . fe80::/10,                   # 152, Multicast Router Solicitation
-			153 . fe80::/10                    # 153, Multicast Router Termination
+			151 . fe80::/10,
+			152 . fe80::/10,
+			153 . fe80::/10
 		} accept
 	}
 
