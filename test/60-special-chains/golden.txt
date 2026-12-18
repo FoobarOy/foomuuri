@@ -241,6 +241,16 @@ table inet foomuuri {
 		ip saddr 10.0.0.77 accept
 	}
 
+	chain filter_prerouting_mangle_50 {
+		type filter hook prerouting priority mangle + 50
+		ip saddr 10.0.0.50 accept
+	}
+
+	chain filter_prerouting_raw_5 {
+		type filter hook prerouting priority raw + 5
+		ip saddr 10.0.0.55 accept
+	}
+
 	chain nat_postrouting_srcnat_20 {
 		type nat hook postrouting priority srcnat + 20
 		ip saddr 10.0.0.22 accept

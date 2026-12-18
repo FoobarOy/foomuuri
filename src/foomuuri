@@ -3385,12 +3385,13 @@ def rule_is_family_specific(rule: Rule) -> bool:
     )
 
 
-def output_rule_section_no_header(rules: RuleList, section: str) -> None:
+def output_rule_section_no_header(
+    rules: RuleList, section: str, *, has_mark_restore: bool = False
+) -> None:
     """Output snat, dnat, prerouting, postrouting, etc. rules inside chain."""
     if not rules:
         return
 
-    has_mark_restore = False
     ip_merger = set()
     for rule in rules:
         for ipv in (4, 6):
@@ -3433,6 +3434,7 @@ def output_rule_section_no_header(rules: RuleList, section: str) -> None:
 
 def output_special_chains(chain_rules: SpecialChainRules) -> None:
     """Output snat, dnat, prerouting postrouting, etc. chain + rules."""
+    used_names: set[str] = set()
     for prefix in (
         'snat',
         'dnat',
@@ -3443,7 +3445,7 @@ def output_special_chains(chain_rules: SpecialChainRules) -> None:
         'output',
     ):
         for (section, ftype, priority), rules in chain_rules.items():
-            if prefix != section:
+            if prefix != section or priority is None:
                 continue
 
             # Output-chain must restore mark from conntrack if mark_set was
@@ -3452,8 +3454,14 @@ def output_special_chains(chain_rules: SpecialChainRules) -> None:
             #
             # Simply restore mark if mark_set was used in any chain. For that
             # reason output-chain should be outputted last.
-            need_mark_restore = section == 'output' and any(
-                'ct mark set' in line for line in OUT
+            default_priority = {'snat': 'srcnat', 'dnat': 'dstnat'}.get(
+                section, 'mangle'
+            ) + INTERNAL.priority_offset
+            need_mark_restore = (
+                section == 'output'
+                and ftype == 'route'
+                and priority == default_priority
+                and any('ct mark set' in line for line in OUT)
             )
 
             if not rules and not need_mark_restore:
@@ -3464,16 +3472,28 @@ def output_special_chains(chain_rules: SpecialChainRules) -> None:
                 'dnat': 'prerouting',
             }.get(section, section)
             hook_nft = f'type {ftype} hook {hook_chain} priority {priority}'
-            chain_name = f'{ftype}_{hook_chain}_{priority}'
-            chain_name = chain_name.replace(INTERNAL.priority_offset, '')
-            chain_name = chain_name.replace('+', '')
-            chain_name = chain_name.replace(' ', '_')
-            chain_name = chain_name.replace('__', '_')
+            name_priority = (
+                priority.removesuffix(INTERNAL.priority_offset)
+                if priority == default_priority
+                else priority
+            )
+            chain_name = re.sub(
+                r'[\s+]+', '_', f'{ftype}_{hook_chain}_{name_priority}'
+            ).strip('_')
+            base_name = chain_name
+            suffix = 2
+            while chain_name in used_names:
+                chain_name = f'{base_name}_{suffix}'
+                suffix += 1
+            used_names.add(chain_name)
+
             out(f'chain {chain_name} {{')
             out(hook_nft)
             if need_mark_restore:
                 out('meta mark set ct mark')
-            output_rule_section_no_header(rules, section)
+            output_rule_section_no_header(
+                rules, section, has_mark_restore=need_mark_restore
+            )
             out('}')
 
 

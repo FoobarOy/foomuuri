@@ -250,3 +250,72 @@ class TestCastPreservation(unittest.TestCase):
         )
         self.assertIn('fib daddr type multicast drop', out_lo)
         self.assertEqual(out_lo[-2], 'accept')
+
+
+class TestOutputSpecialChains(unittest.TestCase):
+    """Test output_special_chains() naming, collisions, and mark restore."""
+
+    @staticmethod
+    def _run(chain_rules, initial_out=None, priority_offset=' + 5'):
+        """Run output_special_chains() with isolated state and return OUT."""
+        buf: list[str] = list(initial_out or [])
+        state = copy.deepcopy(foomuuri.INTERNAL)
+        state.priority_offset = priority_offset
+        with (
+            mock.patch.object(
+                foomuuri, 'CONFIG', copy.deepcopy(foomuuri.CONFIG)
+            ),
+            mock.patch.object(foomuuri, 'INTERNAL', state),
+            mock.patch.object(foomuuri, 'OUT', buf),
+        ):
+            foomuuri.output_special_chains(chain_rules)
+        return buf
+
+    def test_priority_offset_not_corrupted_and_collisions_disambiguated(self):
+        """Keep mangle + 50 intact and disambiguate colliding chain names."""
+        r = [foomuuri.Rule(saddr='10.0.0.1', statement='accept')]
+        chain_rules = {
+            ('prerouting', 'filter', 'mangle + 5'): r,
+            ('prerouting', 'filter', 'mangle + 50'): r,
+            ('prerouting', 'filter', 'raw'): r,
+            ('prerouting', 'filter', 'raw + 5'): r,
+            ('prerouting', 'filter', 'raw + 10'): r,
+            ('prerouting', 'filter', 'raw +10'): r,
+        }
+        out = self._run(chain_rules)
+        chains = [line for line in out if line.startswith('chain ')]
+        self.assertEqual(
+            chains,
+            [
+                'chain filter_prerouting_mangle {',
+                'chain filter_prerouting_mangle_50 {',
+                'chain filter_prerouting_raw {',
+                'chain filter_prerouting_raw_5 {',
+                'chain filter_prerouting_raw_10 {',
+                'chain filter_prerouting_raw_10_2 {',
+            ],
+        )
+
+    def test_output_mark_restore_emitted_once_and_only_in_route_mangle(self):
+        """Avoid duplicate mark restore and skip non-route-mangle output."""
+        chain_rules = {
+            ('output', 'route', 'mangle + 5'): [
+                foomuuri.Rule(mark_match='42', statement='accept')
+            ],
+            ('output', 'filter', 'raw'): [
+                foomuuri.Rule(protocol='tcp', dport='53', statement='notrack')
+            ],
+        }
+        out = self._run(
+            chain_rules,
+            initial_out=['meta mark set 0x2a ct mark set meta mark accept'],
+        )
+        mangle_start = out.index('chain route_output_mangle {')
+        mangle_end = out.index('}', mangle_start)
+        mangle_body = out[mangle_start:mangle_end]
+        self.assertEqual(mangle_body.count('meta mark set ct mark'), 1)
+
+        raw_start = out.index('chain filter_output_raw {')
+        raw_end = out.index('}', raw_start)
+        raw_body = out[raw_start:raw_end]
+        self.assertNotIn('meta mark set ct mark', raw_body)
