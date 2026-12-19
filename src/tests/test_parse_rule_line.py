@@ -4,7 +4,13 @@
 import unittest
 import unittest.mock
 
-from foomuuri import Rule, cgroup_match, parse_rule_line
+from foomuuri import (
+    Rule,
+    cgroup_match,
+    filter_any_zonelist,
+    insert_any_zones,
+    parse_rule_line,
+)
 
 
 class TestParseRuleLine(unittest.TestCase):
@@ -121,3 +127,73 @@ class TestCgroupMatch(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     cgroup_match(rule)
                 fail.assert_called()
+
+
+class TestFilterAnyZonelist(unittest.TestCase):
+    """Test filter_any_zonelist() and insert_any_zones() zone validation."""
+
+    def test_valid_positive_and_negative_zones(self):
+        """Accept known zones in both positive and negative lists."""
+        zones = {'localhost': [], 'public': ['eth0'], 'lan': ['eth1']}
+        rule = Rule(szone='public lan', dzone='-lan', fileline='f:1: ')
+        self.assertEqual(
+            filter_any_zonelist(rule, 'szone', zones),
+            (True, ['public', 'lan']),
+        )
+        self.assertEqual(
+            filter_any_zonelist(rule, 'dzone', zones),
+            (False, ['lan']),
+        )
+
+    @unittest.mock.patch('foomuuri.fail', side_effect=SystemExit)
+    def test_unknown_zone_rejected(self, fail):
+        """Reject unknown positive, negative, and bare-dash zone names."""
+        zones = {'localhost': [], 'public': ['eth0']}
+        for srcdst, value, bad in (
+            ('szone', 'typo', 'typo'),
+            ('szone', '-typo', 'typo'),
+            ('dzone', '-', ''),
+            ('dzone', 'public ghost', 'ghost'),
+        ):
+            with self.subTest(srcdst=srcdst, value=value):
+                rule = Rule(
+                    **{srcdst: value},
+                    fileline='f:2: ',
+                    line=['tcp', '22', srcdst, value],
+                )
+                with self.assertRaises(SystemExit):
+                    filter_any_zonelist(rule, srcdst, zones)
+                fail.assert_called_with(
+                    f'f:2: Unknown zone "{bad}" in "{srcdst}": '
+                    f'tcp 22 {srcdst} {value}'
+                )
+
+    @unittest.mock.patch('foomuuri.fail', side_effect=SystemExit)
+    def test_insert_any_zones_validates_dzone_even_when_szone_unmatched(
+        self, fail
+    ):
+        """Validate both szone and dzone on every rule in any-any."""
+        zones = {'localhost': []}
+        rules = {
+            ('any', 'any'): [
+                Rule(
+                    szone='localhost',
+                    dzone='-ghost',
+                    fileline='f:3: ',
+                    line=[
+                        'tcp',
+                        '22',
+                        'szone',
+                        'localhost',
+                        'dzone',
+                        '-ghost',
+                    ],
+                )
+            ]
+        }
+        with self.assertRaises(SystemExit):
+            insert_any_zones(zones, rules)
+        fail.assert_called_once_with(
+            'f:3: Unknown zone "ghost" in "dzone": '
+            'tcp 22 szone localhost dzone -ghost'
+        )

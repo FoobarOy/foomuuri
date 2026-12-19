@@ -2102,7 +2102,9 @@ def parse_config_rules(config: dict) -> ZonePairRules:
     return rules
 
 
-def filter_any_zonelist(rule: Rule, srcdst: str) -> tuple[bool, list[str]]:
+def filter_any_zonelist(
+    rule: Rule, srcdst: str, zones: Zones
+) -> tuple[bool, list[str]]:
     """Parse rule[szone] list and return pos/neg boolean + zonelist."""
     if not rule[srcdst]:
         return False, []  # "not in empty list" == everything
@@ -2117,34 +2119,42 @@ def filter_any_zonelist(rule: Rule, srcdst: str) -> tuple[bool, list[str]]:
                     f'{rule[srcdst]}'
                 )
             inside = False
-            zonelist.append(item[1:])
+            zone = item[1:]
         else:
             if not inside:
                 fail(
                     f'{rule.fileline}Can\'t mix "+" and "-" items: '
                     f'{rule[srcdst]}'
                 )
-            zonelist.append(item)
+            zone = item
+        if zone not in zones:
+            fail(
+                f'{rule.fileline}Unknown zone "{zone}" in "{srcdst}": '
+                f'{" ".join(rule.line)}'
+            )
+        zonelist.append(zone)
     return inside, zonelist
 
 
 def insert_single_any(
-    any_rules: RuleList, rules: ZonePairRules, szone: str, dzone: str
+    any_rules: RuleList,
+    rules: ZonePairRules,
+    szone: str,
+    dzone: str,
+    zones: Zones,
 ) -> None:
     """Insert single any_rules to rules[(szone, dzone)]."""
-    if szone == dzone == CONFIG.localhost_zone:
-        return  # Don't insert to localhost-localhost
-
-    # Filter out "szone -public" when adding to zone "public-xxx"
+    # Validate and filter out "szone -public" when adding to zone "public-xxx"
     filtered = []
     for rule in any_rules:
-        inside, zonelist = filter_any_zonelist(rule, 'szone')
-        if (szone in zonelist) != inside:
-            continue
-        inside, zonelist = filter_any_zonelist(rule, 'dzone')
-        if (dzone in zonelist) != inside:
+        s_inside, s_zones = filter_any_zonelist(rule, 'szone', zones)
+        d_inside, d_zones = filter_any_zonelist(rule, 'dzone', zones)
+        if (szone in s_zones) != s_inside or (dzone in d_zones) != d_inside:
             continue
         filtered.append(rule)
+
+    if szone == dzone == CONFIG.localhost_zone:
+        return  # Don't insert to localhost-localhost
 
     # Insert filtered rules to beginning
     if filtered:
@@ -2159,17 +2169,17 @@ def insert_any_zones(zones: Zones, rules: ZonePairRules) -> None:
     for zone in zones:
         any_rules = rules.pop((zone, 'any'), [])  # zone-any
         for dzone in zones:
-            insert_single_any(any_rules, rules, zone, dzone)
+            insert_single_any(any_rules, rules, zone, dzone, zones)
 
     for zone in zones:
         any_rules = rules.pop(('any', zone), [])  # any-zone
         for szone in zones:
-            insert_single_any(any_rules, rules, szone, zone)
+            insert_single_any(any_rules, rules, szone, zone, zones)
 
     any_rules = rules.pop(('any', 'any'), [])  # any-any
     for szone in zones:
         for dzone in zones:
-            insert_single_any(any_rules, rules, szone, dzone)
+            insert_single_any(any_rules, rules, szone, dzone, zones)
 
 
 def verify_config(config: dict, zones: Zones, rules: ZonePairRules) -> None:
