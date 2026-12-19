@@ -850,7 +850,8 @@ def run_program_pipe(
             timeout=60,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
-        fail(f'Failed to run command "{join_args(args)}": {error}')
+        warning(f'Failed to run command "{join_args(args)}": {error}')
+        return None
     if proc.returncode and check_error:
         warning(
             f'Failed to run command "{join_args(args)}": '
@@ -5570,7 +5571,7 @@ def lxml_parser(
 
 def iplist_apply_filters(source: str, content: str) -> str:
     """Apply filters to iplist content."""
-    text = content
+    text: str | None = content
     for spec in source.split('|')[1:]:
         if not text:
             break
@@ -5578,9 +5579,11 @@ def iplist_apply_filters(source: str, content: str) -> str:
         # pylint: disable=c-extension-no-member
         if spec.startswith('shell:'):
             try:
-                text = run_program_pipe(shlex.split(spec[6:]), text)
+                args = shlex.split(spec[6:])
             except ValueError:  # "|shell:"foo" => "No closing quotation"
                 warning(f'Invalid iplist filter: |{spec}')
+                return ''
+            text = run_program_pipe(args, text)
         elif spec.startswith('json:'):
             text = run_program_pipe(['jq', '--raw-output', spec[5:]], text)
         elif spec.startswith('html:'):
@@ -5593,6 +5596,7 @@ def iplist_apply_filters(source: str, content: str) -> str:
                 )
             else:
                 warning('No python-lxml installed')
+                return ''
         elif spec.startswith('xml:'):
             if HAVE_LXML:
                 text = lxml_parser(
@@ -5607,6 +5611,7 @@ def iplist_apply_filters(source: str, content: str) -> str:
                 )
             else:
                 warning('No python-lxml installed')
+                return ''
     return text or ''
 
 

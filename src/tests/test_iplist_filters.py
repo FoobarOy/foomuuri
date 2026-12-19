@@ -1,6 +1,7 @@
 """Unit tests for iplist filters, lxml_parser(), and iplist_parse_content()."""
 # pylint: disable=import-error
 
+import subprocess
 import unittest
 from unittest import mock
 
@@ -54,16 +55,36 @@ class TestIPListShellAndJsonFilters(unittest.TestCase):
 
     @mock.patch('foomuuri.warning')
     def test_shell_filter_invalid_quotes_warns(self, warn_mock):
-        """Unclosed quotes in |shell: warn without calling run_program_pipe."""
+        """Unclosed quotes in |shell: warn and fail closed with empty text."""
         with mock.patch('foomuuri.run_program_pipe') as pipe_mock:
             result = foomuuri.iplist_apply_filters(
                 'src|shell:"unclosed', '10.0.0.1\n'
             )
-        self.assertEqual(result, '10.0.0.1\n')
+        self.assertEqual(result, '')
         pipe_mock.assert_not_called()
         warn_mock.assert_called_once_with(
             'Invalid iplist filter: |shell:"unclosed'
         )
+
+    @mock.patch('foomuuri.warning')
+    def test_missing_jq_or_timeout_warns_without_aborting(self, warn_mock):
+        """Missing jq or timeout warns and returns '' instead of exiting."""
+        for exc in (
+            FileNotFoundError('No such file or directory: jq'),
+            subprocess.TimeoutExpired(['jq'], 60),
+        ):
+            with self.subTest(exc=type(exc).__name__):
+                warn_mock.reset_mock()
+                with mock.patch('subprocess.run', side_effect=exc):
+                    result = foomuuri.iplist_apply_filters(
+                        'src|json:.ips[]', '{"ips": ["10.0.0.1"]}'
+                    )
+                self.assertEqual(result, '')
+                warn_mock.assert_called_once()
+                self.assertIn(
+                    'Failed to run command "jq --raw-output \'.ips[]\'"',
+                    warn_mock.call_args.args[0],
+                )
 
     def test_chained_filters_pass_output_and_short_circuit_on_empty(self):
         """Chained filters pipe intermediate text and stop on empty text."""
@@ -95,14 +116,14 @@ class TestIPListShellAndJsonFilters(unittest.TestCase):
     @mock.patch('foomuuri.HAVE_LXML', False)
     @mock.patch('foomuuri.warning')
     def test_html_and_xml_warn_when_lxml_missing(self, warn_mock):
-        """|html: and |xml: emit warning when python-lxml is unavailable."""
+        """|html: and |xml: warn and return '' when python-lxml is missing."""
         for spec in ('html://ip/text()', 'xml://ip/text()'):
             with self.subTest(spec=spec):
                 warn_mock.reset_mock()
                 result = foomuuri.iplist_apply_filters(
                     f'src|{spec}', '<ip>10.0.0.1</ip>'
                 )
-                self.assertEqual(result, '<ip>10.0.0.1</ip>')
+                self.assertEqual(result, '')
                 warn_mock.assert_called_once_with('No python-lxml installed')
 
 
