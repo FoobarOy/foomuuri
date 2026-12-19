@@ -2419,9 +2419,6 @@ def limit_rate_or_ct(rate: str) -> str:
 
 def rule_rate_limit(rule: Rule, ipv: int) -> str:
     """Return rule's rate limits as nft update-command."""
-    if rule.global_rate:
-        return limit_rate_or_ct(rule.global_rate)
-
     ret = ''
     for rate in ('saddr_rate', 'daddr_rate', 'saddr_daddr_rate'):
         rate_limit = rule[rate]
@@ -2443,6 +2440,8 @@ def rule_rate_limit(rule: Rule, ipv: int) -> str:
             ret += netmask_to_and(rate_mask, ipv, rule.fileline)
         # "limit rate 3/second } "
         ret += f'{limit_rate_or_ct(rate_limit)}}} '
+    if rule.global_rate:
+        ret += limit_rate_or_ct(rule.global_rate)
     return ret
 
 

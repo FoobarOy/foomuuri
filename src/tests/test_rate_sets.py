@@ -184,6 +184,23 @@ class TestRateAndLograteSets(unittest.TestCase):
         self.assertIn('set rpf_lim_4 {', self.out)
         self.assertIn('set rpf_lim_6 {', self.out)
 
+    def test_global_rate_combines_with_per_address_rate(self):
+        """Emit both per-address rate and global_rate on the same rule."""
+        rule = foomuuri.Rule(
+            protocol='tcp',
+            dport='25',
+            saddr_rate='10/second',
+            global_rate='100/second',
+            statement='accept',
+        )
+        rules = {('public', 'localhost'): [rule]}
+        foomuuri.assign_rate_names(rules)
+        self.assertEqual(
+            foomuuri.rule_rate_limit(rule, 4),
+            'update @_rate_set_1_4 { ip saddr limit rate 10/second } '
+            'limit rate 100/second ',
+        )
+
 
 class TestNetmaskToAnd(unittest.TestCase):
     """Test netmask_to_and() validation and formatting."""
