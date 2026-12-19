@@ -1472,6 +1472,15 @@ def expand_macros(config: dict) -> None:
         config[section] = new_lines
 
 
+def strip_quotes(item: str) -> str:
+    """Change "foo" and 'foo' to foo."""
+    if len(item) >= 2 and (
+        (item[0] == item[-1] == '"') or (item[0] == item[-1] == "'")
+    ):
+        return item[1:-1]
+    return item
+
+
 def remove_quotes(config: dict) -> None:
     """Change "foo" and 'foo' to foo in config files.
 
@@ -1483,18 +1492,20 @@ def remove_quotes(config: dict) -> None:
             continue
         for _dummy_fileline, line in lines:
             for index, item in enumerate(line):
-                if len(item) >= 2 and (
-                    (item[0] == item[-1] == '"')
-                    or (item[0] == item[-1] == "'")
-                ):
-                    line[index] = item[1:-1]
+                line[index] = strip_quotes(item)
 
 
 def parse_config_foomuuri(config: dict) -> None:
-    """Parse foomuuri{} from config to CONFIG{}."""
+    """Parse foomuuri{} from config to CONFIG{}.
+
+    This function is called before expand_macros / remove_quotes as
+    they need recursion_limit. For that reason do config.get() instead
+    of pop(), and call strip_quotes().
+    """
     # pylint: disable=too-many-branches
     CONFIG.reset()
-    for fileline, line in config.pop('foomuuri', []):
+    for fileline, raw_line in config.get('foomuuri', []):
+        line = [strip_quotes(item) for item in raw_line]
         name = line[0]
         value = ' '.join(line[1:])
         if name == 'try-reload_timeout':  # backward compatibility
@@ -1653,9 +1664,10 @@ def parse_config_hook(config: dict) -> None:
 def minimal_config(require_etc_config: bool = True) -> dict:
     """Read and parse minimal config."""
     config = read_config(require_etc_config)
-    expand_macros(config)
-    remove_quotes(config)
     parse_config_foomuuri(config)
+    expand_macros(config)
+    config.pop('foomuuri', None)
+    remove_quotes(config)
     return config
 
 

@@ -147,3 +147,49 @@ class TestParseConfigFoomuuri(unittest.TestCase):
             _ = minimal_config()
             self.assertEqual(CONFIG.log_level, 'level info flags skuid')
             self.assertEqual(CONFIG.priority_offset, 10)
+
+    def test_recursion_limit_applies_to_macro_expansion(self, CONFIG, *_):
+        """foomuuri{ recursion_limit } takes effect during expand_macros."""
+        config_file = unittest.mock.MagicMock()
+        config_file.read_text.return_value = """
+            foomuuri {
+                recursion_limit 2
+                log_rate "2/second burst 4"
+            }
+            macro {
+                web tcp 80 ; tcp 443 ; tcp 8080
+            }
+            public-localhost {
+                web
+            }
+        """
+        with (
+            unittest.mock.patch(
+                'foomuuri.find_config_files', side_effect=[[], [config_file]]
+            ),
+            unittest.mock.patch(
+                'foomuuri.fail', side_effect=SystemExit
+            ) as fail,
+            self.assertRaises(SystemExit),
+        ):
+            minimal_config()
+        self.assertIn(
+            'Possible macro or template loop', fail.call_args.args[0]
+        )
+
+        # Raising recursion_limit allows the same macro fan-out to expand
+        config_file.read_text.return_value = (
+            config_file.read_text.return_value.replace(
+                'recursion_limit 2', 'recursion_limit 10'
+            )
+        )
+        with unittest.mock.patch(
+            'foomuuri.find_config_files', side_effect=[[], [config_file]]
+        ):
+            cfg = minimal_config()
+        self.assertNotIn('foomuuri', cfg)
+        self.assertEqual(CONFIG.log_rate, '2/second burst 4 packets')
+        self.assertEqual(
+            [line for _, line in cfg['public-localhost']],
+            [['tcp', '80'], ['tcp', '443'], ['tcp', '8080']],
+        )
