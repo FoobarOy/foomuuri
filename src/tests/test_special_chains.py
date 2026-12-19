@@ -92,25 +92,25 @@ class TestSpecialChainIpFamily(unittest.TestCase):
         )
 
 
+def _run_isolated(func, *args, **kwargs):
+    """Run an output_* function with isolated CONFIG/INTERNAL/OUT."""
+    buf: list[str] = []
+    state = copy.deepcopy(foomuuri.INTERNAL)
+    state.need_invalid_chain = False
+    state.zonemap_loop_check = {}
+    with (
+        mock.patch.object(foomuuri, 'CONFIG', copy.deepcopy(foomuuri.CONFIG)),
+        mock.patch.object(foomuuri, 'INTERNAL', state),
+        mock.patch.object(foomuuri, 'OUT', buf),
+    ):
+        ret = func(*args, **kwargs)
+    return buf, ret
+
+
 class TestCastPreservation(unittest.TestCase):
     """Test multicast/broadcast matchers are preserved in all contexts."""
 
-    @staticmethod
-    def _run_isolated(func, *args, **kwargs):
-        """Run an output_* function with isolated CONFIG/INTERNAL/OUT."""
-        buf: list[str] = []
-        state = copy.deepcopy(foomuuri.INTERNAL)
-        state.need_invalid_chain = False
-        state.zonemap_loop_check = {}
-        with (
-            mock.patch.object(
-                foomuuri, 'CONFIG', copy.deepcopy(foomuuri.CONFIG)
-            ),
-            mock.patch.object(foomuuri, 'INTERNAL', state),
-            mock.patch.object(foomuuri, 'OUT', buf),
-        ):
-            ret = func(*args, **kwargs)
-        return buf, ret
+    _run_isolated = staticmethod(_run_isolated)
 
     def test_special_chain_preserves_multicast_and_broadcast(self):
         """multicast/broadcast in prerouting/etc. emit fib daddr type."""
@@ -319,3 +319,89 @@ class TestOutputSpecialChains(unittest.TestCase):
         raw_end = out.index('}', raw_start)
         raw_body = out[raw_start:raw_end]
         self.assertNotIn('meta mark set ct mark', raw_body)
+
+
+class TestZoneMarkRestore(unittest.TestCase):
+    """Test meta mark restore in zonemap, options, icmp, and zone chains."""
+
+    _run_isolated = staticmethod(_run_isolated)
+
+    def test_zonemap_options_and_icmp_restore_ct_mark(self):
+        """Emit meta mark set ct mark before mark rules in each sub-helper."""
+        zmap_out, _ = self._run_isolated(
+            foomuuri.output_zonemap,
+            [foomuuri.Rule(mark_match='42', new_dzone='dmz')],
+            'public',
+            'localhost',
+            4,
+        )
+        self.assertEqual(
+            zmap_out,
+            ['meta mark set ct mark', 'meta mark == 42 goto public-dmz_4'],
+        )
+
+        opt_out, _ = self._run_isolated(
+            foomuuri.output_options,
+            'public',
+            'localhost',
+            [foomuuri.Rule(mss='1400', mark_match='42')],
+            4,
+        )
+        self.assertEqual(
+            opt_out,
+            [
+                'meta mark set ct mark',
+                (
+                    'meta mark == 42 '
+                    'tcp flags syn tcp option maxseg size set 1400'
+                ),
+            ],
+        )
+
+        _, (icmp_lines, before_ct) = self._run_isolated(
+            foomuuri.output_icmp,
+            'public',
+            'localhost',
+            [
+                foomuuri.Rule(
+                    protocol='icmp',
+                    dport='echo-request',
+                    mark_match='42',
+                    statement='accept',
+                )
+            ],
+            4,
+        )
+        self.assertTrue(before_ct)
+        self.assertEqual(
+            icmp_lines,
+            [
+                'meta mark set ct mark',
+                'icmp type echo-request meta mark == 42 accept',
+                'icmp type echo-request drop',
+            ],
+        )
+
+    def test_output_zone_emits_mark_restore_only_once_across_stages(self):
+        """Emit meta mark set ct mark once even if multiple stages use mark."""
+        zonemap = [foomuuri.Rule(mark_match='1', new_dzone='dmz')]
+        rules = [
+            foomuuri.Rule(mss='1400', mark_match='2'),
+            foomuuri.Rule(
+                protocol='icmp',
+                dport='echo-request',
+                mark_match='3',
+                statement='accept',
+            ),
+            foomuuri.Rule(
+                protocol='tcp', dport='22', mark_match='4', statement='accept'
+            ),
+        ]
+        out, _ = self._run_isolated(
+            foomuuri.output_zone, zonemap, 'public', 'localhost', rules, 4
+        )
+        self.assertEqual(out.count('meta mark set ct mark'), 1)
+        self.assertLess(
+            out.index('meta mark set ct mark'),
+            out.index('meta mark == 1 goto public-dmz_4'),
+        )

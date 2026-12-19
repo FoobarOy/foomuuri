@@ -2743,7 +2743,12 @@ def rule_statement(
 
 
 def output_icmp(
-    szone: str, dzone: str, rules: RuleList, ipv: int
+    szone: str,
+    dzone: str,
+    rules: RuleList,
+    ipv: int,
+    *,
+    has_mark_restore: bool = False,
 ) -> tuple[list[str], bool]:
     """Find and parse icmp and icmpv6 rules.
 
@@ -2764,6 +2769,9 @@ def output_icmp(
         if match is None:
             continue
         statement = rule_statement(szone, dzone, rule, ipv)
+        if not has_mark_restore and (rule.mark_match or rule.mark_set):
+            has_mark_restore = True
+            lines.append('meta mark set ct mark')
         line = f'{match}{statement}'
         lines.append(line)
         if (
@@ -3112,13 +3120,13 @@ def output_cast(
     *,
     after_conntrack: bool = True,
     includes_this_rule: str | None = None,
+    has_mark_restore: bool = False,
 ) -> bool:
     """Output all uni/multi/broadcast rules for single zone-zone.
 
     Return True if "includes_this_rule" was added to ruleset.
     """
     # pylint: disable=too-many-arguments
-    has_mark_restore = False
     has_needle_rule = False
     for rule in rules:
         if rule.after_conntrack != after_conntrack:
@@ -3149,7 +3157,12 @@ def output_cast(
 
 
 def output_zonemap(
-    zonemap: RuleList, szone: str, dzone: str, ipv: int
+    zonemap: RuleList,
+    szone: str,
+    dzone: str,
+    ipv: int,
+    *,
+    has_mark_restore: bool = False,
 ) -> None:
     """Output zonemap{} rules for this szone-dzone."""
     for rule in zonemap:
@@ -3165,6 +3178,9 @@ def output_zonemap(
         match = rule_matchers(rule, ipv, skip_icmp=False)
         if match is None:
             continue
+        if not has_mark_restore and (rule.mark_match or rule.mark_set):
+            has_mark_restore = True
+            out('meta mark set ct mark')
         out(f'{match}goto {new_szone}-{new_dzone}_{ipv}')
 
         # Check if there is reverse zonemap entry, creating a loop
@@ -3183,7 +3199,14 @@ def output_zonemap(
         INTERNAL.zonemap_loop_check[szone, dzone, new_szone, new_dzone] = rule
 
 
-def output_options(szone: str, dzone: str, rules: RuleList, ipv: int) -> None:
+def output_options(
+    szone: str,
+    dzone: str,
+    rules: RuleList,
+    ipv: int,
+    *,
+    has_mark_restore: bool = False,
+) -> None:
     """Output "mss" etc options as first rules."""
     for rule in rules:
         if rule.mss:
@@ -3193,6 +3216,9 @@ def output_options(szone: str, dzone: str, rules: RuleList, ipv: int) -> None:
             statement = rule_statement(
                 szone, dzone, rule, ipv, do_lograte=False
             )
+            if not has_mark_restore and (rule.mark_match or rule.mark_set):
+                has_mark_restore = True
+                out('meta mark set ct mark')
             out(f'{match}{statement}')
 
 
@@ -3205,19 +3231,36 @@ def output_zone(
 ) -> None:
     """Output single zone-zone_ipv4 nft chain."""
     # Header + zonemap jumps + options
+    chain_start = len(OUT)
+
+    def has_mark_restore() -> bool:
+        return 'meta mark set ct mark' in OUT[chain_start:]
+
     out(f'chain {szone}-{dzone}_{ipv} {{')
     output_zonemap(zonemap, szone, dzone, ipv)
-    output_options(szone, dzone, rules, ipv)
+    output_options(
+        szone, dzone, rules, ipv, has_mark_restore=has_mark_restore()
+    )
 
     # Rules with "-conntrack" or plain "log"/"counter" rule. Output these
     # before conntrack and icmp so that they see all traffic.
-    output_cast(None, szone, dzone, rules, ipv, after_conntrack=False)
+    output_cast(
+        None,
+        szone,
+        dzone,
+        rules,
+        ipv,
+        after_conntrack=False,
+        has_mark_restore=has_mark_restore(),
+    )
 
     # Connection tracking and ICMP.
     # Evaluate "ct state established,related accept" before icmp_allow so
     # established traffic skips ICMP checks; keep user ICMP rules before it
     # when they have -conntrack, drop/reject, rate limits, counters, or log.
-    icmp_lines, icmp_before_ct = output_icmp(szone, dzone, rules, ipv)
+    icmp_lines, icmp_before_ct = output_icmp(
+        szone, dzone, rules, ipv, has_mark_restore=has_mark_restore()
+    )
     if icmp_before_ct:
         OUT.extend(icmp_lines)
     out('ct state established,related accept')
@@ -3253,6 +3296,7 @@ def output_zone(
             rules,
             ipv,
             includes_this_rule='fib daddr type multicast accept',
+            has_mark_restore=has_mark_restore(),
         )
         has_broadcast_accept = output_cast(
             'broadcast',
@@ -3261,6 +3305,7 @@ def output_zone(
             rules,
             ipv,
             includes_this_rule='fib daddr type broadcast accept',
+            has_mark_restore=has_mark_restore(),
         )
 
         # Add multicast/broadcast drop if there was no "accept" for it.
@@ -3277,7 +3322,14 @@ def output_zone(
 
     # Unicast (and for outgoing chains, all casts since broadcast/multicast
     # were not outputted separately above).
-    output_cast(None if output_chain else 'unicast', szone, dzone, rules, ipv)
+    output_cast(
+        None if output_chain else 'unicast',
+        szone,
+        dzone,
+        rules,
+        ipv,
+        has_mark_restore=has_mark_restore(),
+    )
     out('}')
 
 
