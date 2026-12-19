@@ -245,6 +245,44 @@ class TestCommandIPListList(unittest.TestCase):
             header=True,
         )
 
+    def test_configured_iplist_ending_in_4_or_6_queries_both_families(
+        self, INTERNAL
+    ):
+        """Configured @site_4 queries site_4_4 and site_4_6, not site_4."""
+        INTERNAL.parameters = ['list']
+        data4 = {'nftables': [{'set': {'elem': ['10.0.0.1']}}]}
+        data6 = {'nftables': [{'set': {'elem': ['2001:db8::1']}}]}
+        with (
+            mock.patch('foomuuri.minimal_config', return_value={}),
+            mock.patch(
+                'foomuuri.parse_config_iplist', return_value={'@site_4': {}}
+            ),
+            mock.patch(
+                'foomuuri.nft_json', side_effect=[data4, data6]
+            ) as mock_nft,
+            mock.patch('foomuuri.warning') as mock_warn,
+            mock.patch('foomuuri.print_table') as mock_table,
+        ):
+            rc = foomuuri.command_iplist_list()
+        self.assertEqual(rc, 0)
+        mock_warn.assert_not_called()
+        self.assertEqual(
+            mock_nft.call_args_list,
+            [
+                mock.call('list set inet foomuuri site_4_4'),
+                mock.call('list set inet foomuuri site_4_6'),
+            ],
+        )
+        mock_table.assert_called_once_with(
+            data=[
+                ('Iplist', 'IPAddress', 'Timeout'),
+                ('@site_4', '10.0.0.1', '-'),
+                ('@site_4', '2001:db8::1', '-'),
+            ],
+            align='<<>',
+            header=True,
+        )
+
     def test_invalid_iplist_name_rejected_without_calling_nft(self, INTERNAL):
         """Invalid or injected iplist names warn and never invoke nft."""
         for bad in (

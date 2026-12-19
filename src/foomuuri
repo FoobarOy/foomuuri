@@ -524,6 +524,10 @@ class IPLists:
         """Set iplist value via index operator."""
         self._entries[name] = value
 
+    def __contains__(self, name: object) -> bool:
+        """Return True if iplist name exists."""
+        return name in self._entries
+
     def __iter__(self) -> collections.abc.Iterator[str]:
         """Iterate over iplist names."""
         return iter(self._entries)
@@ -5418,13 +5422,14 @@ def iterate_set_elements(
 
 def read_iplist_elements(
     iplist_name: str,
+    known: collections.abc.Container[str] = (),
 ) -> tuple[str, list[tuple[str, int | None]]] | None:
     """Validate iplist name and read active nftables set elements."""
     name = iplist_name.removeprefix('@')
     if not Validators.str_iplist_name(f'@{name}'):
         warning(f'Invalid iplist name: @{name}')
         return None
-    if name.endswith(('_4', '_6')):
+    if f'@{name}' not in known and name.endswith(('_4', '_6')):
         data4 = nft_json(f'list set inet foomuuri {name}')
         data6 = None
     else:
@@ -5447,7 +5452,7 @@ def command_iplist_status() -> int:
     table = [('Iplist', 'Entries')]
     error = 0
     for iplist_name in INTERNAL.parameters[1:] or sorted(known):
-        loaded = read_iplist_elements(iplist_name)
+        loaded = read_iplist_elements(iplist_name, known)
         if loaded is None:
             error = 1
             continue
@@ -5498,7 +5503,7 @@ def command_iplist_list() -> int:
             iplists.append(arg)
 
     for iplist_name in iplists or sorted(known):
-        loaded = read_iplist_elements(iplist_name)
+        loaded = read_iplist_elements(iplist_name, known)
         if loaded is None:
             error = 1
             continue
