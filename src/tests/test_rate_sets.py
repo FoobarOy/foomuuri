@@ -183,3 +183,48 @@ class TestRateAndLograteSets(unittest.TestCase):
         self.assertIn('set _rate_set_1_6 {', self.out)
         self.assertIn('set rpf_lim_4 {', self.out)
         self.assertIn('set rpf_lim_6 {', self.out)
+
+
+class TestNetmaskToAnd(unittest.TestCase):
+    """Test netmask_to_and() validation and formatting."""
+
+    def test_valid_masks(self):
+        """Return expected IPv4/IPv6 bitmask expressions for valid masks."""
+        self.assertEqual(foomuuri.netmask_to_and('', 4, 'f:1: '), '')
+        self.assertEqual(
+            foomuuri.netmask_to_and('24 56', 4, 'f:1: '),
+            'and 255.255.255.0 ',
+        )
+        self.assertEqual(
+            foomuuri.netmask_to_and('24 56', 6, 'f:1: '),
+            'and ffff:ffff:ffff:ff00:: ',
+        )
+        self.assertEqual(
+            foomuuri.netmask_to_and('0 0', 4, 'f:1: '), 'and 0.0.0.0 '
+        )
+        self.assertEqual(
+            foomuuri.netmask_to_and('32 128', 6, 'f:1: '),
+            'and ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff ',
+        )
+
+    @mock.patch('foomuuri.fail', side_effect=SystemExit)
+    def test_invalid_garbage_and_unicode_digits_rejected(self, fail_mock):
+        """Reject extra/garbage tokens, out-of-range masks, and Unicode."""
+        for bad in (
+            '24',
+            '24 foo 56',
+            '24 56 extra',
+            '/24 56',
+            '-1 56',
+            '² 56',
+            '٢٤ 56',
+            '33 56',
+            '24 129',
+        ):
+            with self.subTest(masklist=bad):
+                fail_mock.reset_mock()
+                with self.assertRaises(SystemExit):
+                    foomuuri.netmask_to_and(bad, 4, 'f:2: ')
+                fail_mock.assert_called_once_with(
+                    f'f:2: Invalid rate_mask: {bad}'
+                )

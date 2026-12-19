@@ -2388,8 +2388,13 @@ def netmask_to_and(masklist: str, ipv: int, fileline: str) -> str:
     """
     if not masklist:
         return ''
-    masks = [int(item) for item in masklist.split() if item.isnumeric()]
-    if len(masks) != 2 or masks[0] > 32 or masks[1] > 128:
+    parts = masklist.split()
+    if len(parts) != 2 or not all(
+        item.isascii() and item.isdecimal() for item in parts
+    ):
+        fail(f'{fileline}Invalid rate_mask: {masklist}')
+    masks = [int(item) for item in parts]
+    if masks[0] > 32 or masks[1] > 128:
         fail(f'{fileline}Invalid rate_mask: {masklist}')
 
     if ipv == 4:
