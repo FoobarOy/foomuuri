@@ -13,9 +13,9 @@ import foomuuri
 class TestIPListHelpers(unittest.TestCase):
     """Test iplist_verify_filters(), resolve_one_hostname(), active_sets()."""
 
-    @mock.patch('foomuuri.fail')
+    @mock.patch('foomuuri.fail', side_effect=SystemExit)
     def test_verify_filters_accepts_valid_and_reports_invalid(self, fail_mock):
-        """Accept known filters and report unknown or argumentless filters."""
+        """Accept known filters and fail on unknown or argumentless filters."""
         valid = [
             'https://example.com/a|missing-ok',
             'https://example.com/b|shell:cat|json:.ips[]',
@@ -24,26 +24,27 @@ class TestIPListHelpers(unittest.TestCase):
         foomuuri.iplist_verify_filters('@good', valid, 'f:1: ')
         fail_mock.assert_not_called()
 
-        foomuuri.iplist_verify_filters(
-            '@bad',
-            ['https://example.com/x|unknown:1', 'https://example.com/y|json:'],
-            'f:2: ',
-        )
-        self.assertEqual(
-            fail_mock.call_args_list,
-            [
-                mock.call(
+        for source, expected in (
+            (
+                'https://example.com/x|unknown:1',
+                (
                     'f:2: Unknown filter "|unknown:1" in iplist '
-                    '"@bad https://example.com/x|unknown:1"',
-                    fatal=False,
+                    '"@bad https://example.com/x|unknown:1"'
                 ),
-                mock.call(
+            ),
+            (
+                'https://example.com/y|json:',
+                (
                     'f:2: Filter "|json:" requires arguments in iplist '
-                    '"@bad https://example.com/y|json:"',
-                    fatal=False,
+                    '"@bad https://example.com/y|json:"'
                 ),
-            ],
-        )
+            ),
+        ):
+            with self.subTest(source=source):
+                fail_mock.reset_mock()
+                with self.assertRaises(SystemExit):
+                    foomuuri.iplist_verify_filters('@bad', [source], 'f:2: ')
+                fail_mock.assert_called_once_with(expected)
 
     @mock.patch('foomuuri.warning')
     def test_resolve_one_hostname_success_warning_and_gaierror(

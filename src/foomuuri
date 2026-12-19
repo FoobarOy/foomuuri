@@ -5175,14 +5175,12 @@ def iplist_verify_filters(name: str, values: list[str], fileline: str) -> None:
             ):
                 fail(
                     f'{fileline}Unknown filter "|{spec}" in iplist '
-                    f'"{name} {value}"',
-                    fatal=False,
+                    f'"{name} {value}"'
                 )
             elif not spec.split(':', maxsplit=1)[1]:
                 fail(
                     f'{fileline}Filter "|{spec}" requires arguments '
-                    f'in iplist "{name} {value}"',
-                    fatal=False,
+                    f'in iplist "{name} {value}"'
                 )
 
 
