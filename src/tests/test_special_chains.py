@@ -91,6 +91,30 @@ class TestSpecialChainIpFamily(unittest.TestCase):
             ],
         )
 
+    def test_preserves_repeated_side_effect_rules_while_merging_dual_stack(
+        self,
+    ):
+        """Merge IPv4/IPv6 per rule without dropping later counter/log."""
+        rules = [
+            foomuuri.Rule(counter='', statement='continue'),
+            foomuuri.Rule(protocol='tcp', dport='80', statement='accept'),
+            foomuuri.Rule(counter='', statement='continue'),
+            foomuuri.Rule(log='MARK', statement='continue'),
+            foomuuri.Rule(protocol='tcp', dport='443', statement='drop'),
+            foomuuri.Rule(log='MARK', statement='continue'),
+        ]
+        self.assertEqual(
+            self._render(rules, 'prerouting'),
+            [
+                'counter continue',
+                'tcp dport 80 accept',
+                'counter continue',
+                'log prefix "MARK " level info flags skuid continue',
+                'tcp dport 443 drop',
+                'log prefix "MARK " level info flags skuid continue',
+            ],
+        )
+
 
 def _run_isolated(func, *args, **kwargs):
     """Run an output_* function with isolated CONFIG/INTERNAL/OUT."""

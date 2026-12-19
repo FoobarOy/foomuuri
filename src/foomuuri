@@ -3517,8 +3517,8 @@ def output_rule_section_no_header(
     if not rules:
         return
 
-    ip_merger = set()
     for rule in rules:
+        ip_merger: set[str] = set()
         for ipv in (4, 6):
             to_rule = parse_nat_to(rule, ipv)
             if to_rule is None:  # ipv == 6 and "nat to IPv4" mismatch
