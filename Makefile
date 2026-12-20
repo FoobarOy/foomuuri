@@ -88,8 +88,8 @@ release: lint test clean
 	make --directory=man
 	git diff
 	git add CHANGELOG.md src/foomuuri man/foomuuri.md man/foomuuri.8 man/prometheus-foomuuri-exporter.md man/prometheus-foomuuri-exporter.1
-	git commit --message="v$(VERSION)"
-	git tag "v$(VERSION)"
+	git commit --gpg-sign --message="Version $(VERSION)"
+	git tag --sign --message="Version $(VERSION)" "v$(VERSION)"
 	@echo
 	@echo "== TODO =="
 	@echo "git push && git push --tags"
