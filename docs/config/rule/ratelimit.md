@@ -109,6 +109,12 @@ specifies:
 * A single IP can open 10 new connections per second.
 * A total of 1000 connections per second are allowed across all IPs.
 
+`global_rate` can also be combined with `saddr_rate`, `daddr_rate`, or
+`saddr_daddr_rate` on the same rule. The per-address limit is evaluated
+first, before the global limit is applied. For example,
+`https saddr_rate "10/second" global_rate "1000/second"` allows up to 10
+new connections per second per source IP and 1000 per second in total.
+
 
 ### saddr_rate_mask, daddr_rate_mask
 

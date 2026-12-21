@@ -251,14 +251,16 @@ does not work.
 
 Matches a cgroup ID or cgroupv2 name. The argument can be:
 
-* Single number, `1234`
+* Single number (decimal or hexadecimal), `1234` or `0x100001`
 * Multiple numbers, `1234 1244`
 * Range, `4000-5000`
 * Range and a number, `1234 1244 4000-5000`
-* Negative number, `-1234`, matching everything but 1234
+* Negative number, `-1234` or `!= 1234`, matching everything but 1234
 * Multiple negative numbers, `-1234 -1244`, matching everything but 1234
   or 1244
-* cgroupv2 name, `user.slice` or `system.slice/sshd.service`
+* Single cgroupv2 name, `user.slice` or `system.slice/sshd.service`
+* Negative cgroupv2 name, `-user.slice` or `!= user.slice`, matching
+  everything but `user.slice`
 
 **Warning**: A cgroupv2 must exist before Foomuuri starts. Since Foomuuri
 starts very early during boot, using this feature incorrectly can break

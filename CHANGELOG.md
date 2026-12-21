@@ -9,18 +9,42 @@
   Now all content types default to `no`.
 * Add `hdrlength` matcher to check IPv4 packet header length in 32-bit words.
 * Add `iperf3` macro to default services.
+* Optimize generated nftables ruleset.
+* Inline `etc/static.nft` ICMP rules into `foomuuri` binary.
 * Improve bash completion: add `counter reset` and `--set=OPTION=`.
+* Allow combining `global_rate` with `saddr_rate`, `daddr_rate`, or
+  `saddr_daddr_rate` on the same rule.
+* Support negated (`-user.slice`, `!= user.slice`) and digit-prefixed
+  cgroupv2 paths in the `cgroup` matcher.
 * Security hardening:
   * Add RFC 4861/4890 `ip6 hoplimit` checks for ICMPv6.
   * Disable IPv4 `secure_redirects` in `50-foomuuri.conf` sysctl config.
   * Harden systemd service files.
   * Ignore `$(shell ...)` inside `#` comments and do not recursively expand
     command output.
+* Fix: Stricter configuration validation: reject conflicting duplicate
+  protocols, unknown `szone`/`dzone` in `any-*` sections, and invalid
+  `rate_mask` values.
 * Fix: Handle `multicast accept` correctly in IPv6.
 * Fix: Handle IPv6 suffix mask correctly when mask is in range 113..128.
 * Fix: Signal D-Bus/Monitor daemons and run `pre_start`/`post_start` hooks on
   `try-reload` rollback.
 * Fix: Handle broken XML/HTML files safely in iplist filters.
+* Fix: Preserve kernel-added entries in `dynamic=yes` iplists during
+  `iplist refresh`, `add`, and `del` (only `iplist flush` clears the set).
+* Fix: Reject unknown or malformed iplist filters in `foomuuri check`.
+* Fix: Enforce `ipv4`/`ipv6` keywords in special chains (`prerouting`,
+  `postrouting`, `snat`, `dnat`, etc.).
+* Fix: Restore `ct mark` before `mark_match`/`mark_set` in `zonemap`,
+  options, and ICMP zone rules.
+* Fix: Quote numeric and wildcard interface names (e.g., `100`, `0.100`,
+  `100*`) in generated nftables rules.
+* Fix: Daemon reliability and signal handling fixes in `foomuuri-dbus` and
+  `foomuuri-monitor`.
+* Fix: Attach conntrack helpers inline on matching rules instead of globally
+  to prevent helper-based firewall bypass.
+* Fix: Prevent ruleset optimizer from dropping or reordering rules with side
+  effects (such as `log`, `counter`, `iplist_*`, or raw `nft`).
 
 ## 0.34 (2026-10-16)
 

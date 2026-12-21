@@ -150,3 +150,5 @@ a `group` section with multiple targets than in a single `target` section.
 
 The optional `command_down_interval` and `down_interval` settings can also
 be defined here; see [above](monitor.md#target) for details.
+
+Target and group names should be distinct.
