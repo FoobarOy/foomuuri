@@ -51,14 +51,6 @@ try:
 except ImportError:
     HAVE_LXML = False
 
-# systemd notify support is optional
-try:
-    import systemd.daemon
-
-    HAVE_SYSTEMD = True
-except ImportError:
-    HAVE_SYSTEMD = False
-
 VERSION = '0.34'
 
 
@@ -766,11 +758,18 @@ def out(line: str) -> None:
 
 def notify(message: str) -> None:
     """Send systemd notify message."""
-    if HAVE_SYSTEMD:
-        try:
-            systemd.daemon.notify(message)
-        except OSError as error:
-            warning(f'Failed to send systemd notify "{message}": {error}')
+    addr = os.environ.get('NOTIFY_SOCKET')
+    if not addr or len(addr) < 2 or addr[0] not in {'/', '@'}:
+        return
+    if addr[0] == '@':
+        # Linux abstract namespace sockets start with a NUL byte, which cannot
+        # be stored in an environment variable; sd_notify encodes it as '@'.
+        addr = '\0' + addr[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.sendto(message.encode(), addr)
+    except OSError as error:
+        warning(f'Failed to send systemd notify "{message}": {error}')
 
 
 def state_file(key: str) -> pathlib.PosixPath:

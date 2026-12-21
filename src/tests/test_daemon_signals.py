@@ -6,6 +6,7 @@ import os
 import pathlib
 import select
 import signal
+import socket
 import tempfile
 import types
 import unittest
@@ -394,3 +395,65 @@ class TestDaemonize(unittest.TestCase):
             ],
         )
         mock_close.assert_not_called()
+
+
+class TestNotify(unittest.TestCase):
+    """Test native sd_notify implementation via NOTIFY_SOCKET."""
+
+    def test_notify_sends_to_unix_socket(self):
+        """Filesystem NOTIFY_SOCKET receives the encoded notify payload."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            sock_path = str(pathlib.Path(tmpdir) / 'notify.sock')
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as srv:
+                srv.bind(sock_path)
+                srv.settimeout(1.0)
+                with unittest.mock.patch.dict(
+                    os.environ, {'NOTIFY_SOCKET': sock_path}
+                ):
+                    foomuuri.notify('READY=1')
+                self.assertEqual(srv.recv(64), b'READY=1')
+
+    def test_notify_abstract_socket(self):
+        """Leading '@' in NOTIFY_SOCKET is converted to NUL abstract path."""
+        mock_sock = unittest.mock.MagicMock()
+        mock_sock.__enter__.return_value = mock_sock
+        with (
+            unittest.mock.patch.dict(
+                os.environ, {'NOTIFY_SOCKET': '@foomuuri/notify'}
+            ),
+            unittest.mock.patch(
+                'socket.socket', return_value=mock_sock
+            ) as mock_cls,
+        ):
+            foomuuri.notify('STOPPING=1')
+        self.assertEqual(
+            mock_cls.call_args_list,
+            [unittest.mock.call(socket.AF_UNIX, socket.SOCK_DGRAM)],
+        )
+        self.assertEqual(
+            mock_sock.sendto.call_args_list,
+            [unittest.mock.call(b'STOPPING=1', '\0foomuuri/notify')],
+        )
+
+    def test_notify_ignores_unset_or_invalid_socket(self):
+        """Missing, short, or non-Unix NOTIFY_SOCKET values are no-ops."""
+        for value in (None, '', '/', '@', 'relative/sock', 'vsock:2:1234'):
+            env = {} if value is None else {'NOTIFY_SOCKET': value}
+            with (
+                unittest.mock.patch.dict(os.environ, env, clear=True),
+                unittest.mock.patch('socket.socket') as mock_cls,
+            ):
+                foomuuri.notify('READY=1')
+            self.assertFalse(mock_cls.called)
+
+    def test_notify_warns_on_oserror(self):
+        """OSError while sending to NOTIFY_SOCKET logs a warning."""
+        with (
+            unittest.mock.patch.dict(
+                os.environ, {'NOTIFY_SOCKET': '/nonexistent/foomuuri.sock'}
+            ),
+            unittest.mock.patch('foomuuri.warning') as mock_warning,
+        ):
+            foomuuri.notify('READY=1')
+        mock_warning.assert_called_once()
+        self.assertIn('READY=1', mock_warning.call_args[0][0])

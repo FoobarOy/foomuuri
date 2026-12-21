@@ -11,6 +11,8 @@
 * Add `iperf3` macro to default services.
 * Optimize generated nftables ruleset.
 * Inline `etc/static.nft` ICMP rules into `foomuuri` binary.
+* Send systemd notifications natively via `NOTIFY_SOCKET`; `python3-systemd`
+  is no longer required.
 * Improve bash completion: add `counter reset` and `--set=OPTION=`.
 * Allow combining `global_rate` with `saddr_rate`, `daddr_rate`, or
   `saddr_daddr_rate` on the same rule.

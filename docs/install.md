@@ -63,7 +63,6 @@ Source tarballs are available on the
 
 **Optional**
 
-- `python3-systemd`, for systemd notify support
 - `python3-urllib3`, for iplist URL download support
 - `python3-lxml`, for iplist HTML/XML filtering
 - `jq`, for iplist JSON filtering
