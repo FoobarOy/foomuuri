@@ -3272,16 +3272,18 @@ def output_zone(
     # Connection tracking and ICMP.
     # Evaluate "ct state established,related accept" before icmp_allow so
     # established traffic skips ICMP checks; keep user ICMP rules before it
-    # when they have -conntrack, drop/reject, rate limits, counters, or log.
+    # when they have -conntrack, drop/reject, rate limits, counters, or log,
+    # while still accepting established non-ICMP traffic first.
+    l4proto = 'icmp' if ipv == 4 else 'ipv6-icmp'
     icmp_lines, icmp_before_ct = output_icmp(
         szone, dzone, rules, ipv, has_mark_restore=has_mark_restore()
     )
     if icmp_before_ct:
+        out(f'ct state established,related meta l4proto != {l4proto} accept')
         OUT.extend(icmp_lines)
     out('ct state established,related accept')
     if not icmp_before_ct:
         OUT.extend(icmp_lines)
-    l4proto = 'icmp' if ipv == 4 else 'ipv6-icmp'
     out(f'meta l4proto {l4proto} jump icmp_allow_{ipv}')
     invalid_verdict = (
         'jump invalid_drop' if INTERNAL.need_invalid_chain else 'drop'

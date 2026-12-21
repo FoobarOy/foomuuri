@@ -110,6 +110,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-public_4 {
+		ct state established,related meta l4proto != icmp accept
 		icmp type echo-request ip length < 1000 accept
 		icmp type echo-request drop
 		ct state established,related accept
@@ -122,6 +123,7 @@ table inet foomuuri {
 	}
 
 	chain localhost-public_6 {
+		ct state established,related meta l4proto != ipv6-icmp accept
 		icmpv6 type echo-request ip6 length < 1000 accept
 		icmpv6 type echo-request drop
 		ct state established,related accept
@@ -133,6 +135,7 @@ table inet foomuuri {
 	}
 
 	chain public-localhost_4 {
+		ct state established,related meta l4proto != icmp accept
 		icmp type echo-request ip length < 100 update @_rate_set_1_4 { ip saddr limit rate 5/second burst 20 packets } accept
 		icmp type echo-request drop
 		ct state established,related accept
@@ -147,6 +150,7 @@ table inet foomuuri {
 	}
 
 	chain public-localhost_6 {
+		ct state established,related meta l4proto != ipv6-icmp accept
 		icmpv6 type echo-request ip6 length < 100 update @_rate_set_2_6 { ip6 saddr limit rate 5/second burst 20 packets } accept
 		icmpv6 type echo-request drop
 		ct state established,related accept
