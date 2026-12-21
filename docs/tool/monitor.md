@@ -122,9 +122,10 @@ commands, use a shell wrapper script to run them.
 
 ### Statistics
 
-Monitor statistics are written to a file periodically. This interval can be
-changed with `statistics_interval 60`. The default value is 60 seconds
-(once a minute).
+Monitor statistics are written periodically to
+`/var/lib/foomuuri/monitor.statistics`. This interval can be changed with
+`statistics_interval 60`. The default value is 60 seconds (once a minute);
+set `statistics_interval 0` to disable writing statistics.
 
 The number of statistics kept can be changed with `statistics_size 300`.
 The default value is 300, keeping the last 300 results.

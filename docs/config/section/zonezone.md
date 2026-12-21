@@ -78,7 +78,9 @@ the following block order:
 1. [zonemap](zonemap.md) rules
 2. [MSS clamping](../rule/misc.md#mss) options
 3. Rules with [`-conntrack`](../rule/misc.md#conntrack-conntrack) flag
-4. [ICMP](../rule/matcher.md#tcp-udp-icmp-icmpv6) rules
-5. Previously accepted established and related traffic, accepted by conntrack
-6. Incoming [multicast and broadcast](../rule/matcher.md#multicast-broadcast) rules
-7. Everything else
+4. Previously accepted established and related traffic, accepted by conntrack
+5. User and built-in [ICMP](../rule/matcher.md#tcp-udp-icmp-icmpv6) rules
+6. [Invalid](invalid.md) and smurf checks
+7. Incoming [multicast and broadcast](../rule/matcher.md#multicast-broadcast)
+   rules
+8. Everything else

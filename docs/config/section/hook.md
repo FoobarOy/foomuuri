@@ -1,7 +1,9 @@
 # hook
 
-Foomuuri can run an external command before and after starting and
-stopping. This section configures those commands. Example:
+Foomuuri can run an external command before and after starting, reloading,
+and stopping. `pre_start` and `post_start` also run on `reload`,
+`try-reload`, and `try-reload` rollback. This section configures those
+commands. Example:
 
 ```
 hook {

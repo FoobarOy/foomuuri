@@ -195,7 +195,9 @@ non-IPsec traffic. These are useful in the `snat` and `dnat`
 Matches the IP packet length in bytes (`ip length` / `ip6 length`). For IPv4,
 this is the total packet length including the IPv4 header (20 bytes) and
 protocol header. For IPv6, this is the payload length, which excludes the
-fixed 40-byte IPv6 header but includes the protocol header.
+fixed 40-byte IPv6 header but includes the protocol header. Supports single
+values, multiple values, ranges, negation, and comparison operators (`==`,
+`!=`, `<`, `>`, `<=`, `>=`).
 
 Example:
 
@@ -213,7 +215,9 @@ public-localhost {
 
 Matches the IPv4 packet header length (IHL) in 32-bit words (4-byte units).
 A standard IPv4 header without options has a length of `5` (20 bytes). This
-matcher applies to IPv4 traffic only.
+matcher applies to IPv4 traffic only and supports single values, multiple
+values, ranges, negation, and comparison operators (`==`, `!=`, `<`, `>`,
+`<=`, `>=`).
 
 Example:
 
@@ -240,8 +244,9 @@ originating from `localhost`. For example, `tcp 2703 uid amavis` in the
 `localhost-public` section allows outgoing TCP 2703 traffic from the user
 `amavis`.
 
-Multiple uid/gid names or numbers can be specified. Negative value(s) also
-work, meaning all but the specified value(s).
+Multiple uid/gid names, numbers, or numeric ranges (`1000-2000`) can be
+specified. Negative value(s) and comparison operators (`==`, `!=`, `<`, `>`,
+`<=`, `>=`) also work.
 
 Only the effective gid is matched; matching against supplementary groups
 does not work.

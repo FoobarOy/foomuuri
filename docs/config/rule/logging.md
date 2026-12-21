@@ -29,8 +29,11 @@ localhost-public {
 }
 ```
 
-Named counter values can be listed with `foomuuri counter list`. Anonymous
-counters can be listed with `foomuuri ruleset list`.
+Named counter values can be listed with `foomuuri counter list` and reset
+with `foomuuri counter reset`. Set
+[`permanent_counter`](../section/foomuuri.md#permanent_counter) to `yes`
+to preserve named counter values across reloads. Anonymous counters can be
+listed with `foomuuri ruleset list`.
 
 
 ## Rule Logging & Log Levels

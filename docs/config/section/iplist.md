@@ -169,7 +169,8 @@ printed instead of an error when:
 * the resolution/download succeeds but the content is empty.
 
 The maximum size of URL content can be set with `url_max_size=bytes`.
-The default is 33554432 (32 MiB); content exceeding this size is ignored.
+The default is 33554432 (32 MiB); content exceeding this size causes a
+download error (or a warning if `missing_ok=yes`).
 
 
 ### Content Management & Merging
@@ -193,7 +194,9 @@ on the generated ruleset. This is required when updating iplist content on
 the packet path using the [`iplist_update`](../rule/matcher.md#iplist_update)
 matcher, for example, in automatic IP address
 [banning](../../example/advanced.md#automatic-ip-address-banning). This
-option should not be used for normal usage.
+option disables interval sets and auto-merging (only single IP addresses
+are supported, up to [`set_size`](foomuuri.md#set_size) entries) and
+should not be used for normal usage.
 
 Foomuuri will not add IP addresses at startup to lists marked with the
 optional `start=no` option (default: `yes`); entries are added later by the
