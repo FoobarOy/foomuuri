@@ -5590,6 +5590,34 @@ def command_iplist_add() -> int:
     )
 
 
+def iplist_output_delete_entries_from_dynamic(
+    iplist_name: str, iplists: IPLists, addresses: list[str]
+) -> None:
+    """Emit delete element commands for addresses active in a dynamic set."""
+    loaded = read_iplist_elements(iplist_name, iplists)
+    if loaded is None:
+        return
+    active = {elem for elem, _ in loaded[1]}
+    deletes: dict[int, set[str]] = {4: set(), 6: set()}
+    for raw in addresses:
+        ipv = get_ip_family(raw, strict=True)
+        if not ipv:
+            continue
+        try:
+            normalized = str(ipaddress.ip_address(raw))
+        except ValueError:
+            normalized = raw
+        if normalized in active:
+            deletes[ipv].add(normalized)
+    set_name = iplist_name.removeprefix('@')
+    for ipv, elems in deletes.items():
+        if elems:
+            out(f'delete element inet foomuuri {set_name}_{ipv} {{')
+            for elem in sorted(elems):
+                out(f'{elem},')
+            out('}')
+
+
 def command_iplist_del() -> int:
     """Delete entries from iplist."""
     config = minimal_config()
@@ -5601,12 +5629,25 @@ def command_iplist_del() -> int:
 
     # Delete entries from cache and apply it
     cache.delete_manual(iplist_name, INTERNAL.parameters[2:])
-    return iplist_output_and_apply(
+    is_dynamic = iplists[iplist_name].options.dynamic
+    if is_dynamic:
+        # Delete entries from "dynamic=yes" iplist without full
+        # "flush + add element". This part adds "delete element" commands.
+        # iplist_output_and_apply() adds "add element" without "flush"
+        # for dynamic iplists. For non-dynamic lists it adds "flush" too.
+        iplist_output_delete_entries_from_dynamic(
+            iplist_name, iplists, INTERNAL.parameters[2:]
+        )
+    ret = iplist_output_and_apply(
         iplists,
         cache,
         {iplist_name},
         {iplist_name},
     )
+    if is_dynamic and not OUT and not ret:
+        # Save cache if deleted entry was expired from kernel ("not OUT").
+        cache.write(iplists)
+    return ret
 
 
 def command_iplist_flush() -> int:
@@ -5625,7 +5666,9 @@ def command_iplist_flush() -> int:
         update_only.add(iplist_name)
         cache.flush_manual(iplist_name)
 
-    return iplist_output_and_apply(iplists, cache, update_only, update_only)
+    return iplist_output_and_apply(
+        iplists, cache, update_only, update_only, flush_dynamic=True
+    )
 
 
 def lxml_parser(
@@ -6267,7 +6310,7 @@ def iplist_collect_resolve_list(
 
 def iplist_output_add_element(
     iplist: IPListValue,
-    cmd_is_refresh: bool,
+    flush: bool,
     now: int,
 ) -> None:
     """Output nft commands for a transient iplist.
@@ -6289,7 +6332,7 @@ def iplist_output_add_element(
     # Output add commands
     set_name = iplist.name.removeprefix('@')
     for ipv, addresses in updates.items():
-        if cmd_is_refresh:
+        if flush:
             out(f'flush set inet foomuuri {set_name}_{ipv}')
         if not addresses:
             continue
@@ -6313,8 +6356,11 @@ def iplist_output_values(
     currently_active: set[str],
     update_only: set[str],
     cmd_is_refresh: bool,
+    *,
+    flush_dynamic: bool = False,
 ) -> int:
     """Output nft commands to add iplist values."""
+    # pylint: disable=too-many-arguments
     now = int(time.time())
     error = 0
     for iplist_name in sorted(iplists):
@@ -6336,6 +6382,13 @@ def iplist_output_values(
             verbose(f'Iplist "{iplist_name}" is clean, skipping update')
             continue
 
+        # Never flush dynamic=yes iplists unless explicitly flushed via
+        # "iplist flush", to preserve packet-path kernel entries added
+        # with "iplist_add" rule.
+        flush = cmd_is_refresh and (
+            flush_dynamic or not iplists[iplist_name].options.dynamic
+        )
+
         # Print error if iplist had sources, but result is empty.
         # Don't print if called from "foomuuri start".
         if sources and not iplist.addresses and cmd_is_refresh:
@@ -6344,14 +6397,14 @@ def iplist_output_values(
             else:
                 fail(f'Iplist "{iplist_name}" is empty', False)
                 error = 2
-        else:
+        elif flush or iplist.addresses:
             verbose(
                 f'Updating iplist "{iplist_name}", '
                 f'{len(iplist.addresses)} entries'
             )
 
         # Add elements to sets
-        iplist_output_add_element(iplist, cmd_is_refresh, now)
+        iplist_output_add_element(iplist, flush, now)
 
     return error
 
@@ -6361,6 +6414,8 @@ def iplist_output_and_apply(
     source_cache: IPListSourceCache,
     currently_active: set[str],
     update_only: set[str],
+    *,
+    flush_dynamic: bool = False,
 ) -> int:
     """Output and apply iplist values, save cache."""
     # Generate nft commands
@@ -6370,6 +6425,7 @@ def iplist_output_and_apply(
         currently_active,
         update_only,
         True,
+        flush_dynamic=flush_dynamic,
     )
     if not OUT:  # Nothing to do
         return output_error

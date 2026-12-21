@@ -149,9 +149,7 @@ class TestIPListOutputFormatting(unittest.TestCase):
 
         out_refresh = []
         with mock.patch('foomuuri.OUT', out_refresh):
-            foomuuri.iplist_output_add_element(
-                val, cmd_is_refresh=True, now=now
-            )
+            foomuuri.iplist_output_add_element(val, flush=True, now=now)
         self.assertEqual(
             out_refresh,
             [
@@ -169,9 +167,7 @@ class TestIPListOutputFormatting(unittest.TestCase):
 
         out_start = []
         with mock.patch('foomuuri.OUT', out_start):
-            foomuuri.iplist_output_add_element(
-                val, cmd_is_refresh=False, now=now
-            )
+            foomuuri.iplist_output_add_element(val, flush=False, now=now)
         self.assertNotIn('flush set inet foomuuri mix_4', out_start)
         self.assertNotIn('flush set inet foomuuri mix_6', out_start)
         self.assertIn('10.0.0.1 timeout 60s,', out_start)
@@ -301,6 +297,56 @@ class TestIPListCommands(unittest.TestCase):
         )
         apply_mock.assert_called_once_with(iplists, cache, {'@a'}, {'@a'})
 
+        # Dynamic iplist deletes active kernel entries without flushing set
+        dyn_iplists = foomuuri.IPLists(
+            {
+                '@banned': foomuuri.IPList(
+                    options=foomuuri.IPListOptions(dynamic=True),
+                    sources=['10.0.0.1'],
+                )
+            }
+        )
+        self.state.parameters = [
+            'del',
+            '@banned',
+            '203.0.113.5',
+            '2001:0db8::1',
+            '198.51.100.9',
+        ]
+        dyn_cache = foomuuri.IPListSourceCache()
+        out_buf: list[str] = []
+        with (
+            mock.patch('foomuuri.minimal_config', return_value={}),
+            mock.patch(
+                'foomuuri.parse_config_iplist', return_value=dyn_iplists
+            ),
+            mock.patch(
+                'foomuuri.IPListSourceCache.read', return_value=dyn_cache
+            ),
+            mock.patch(
+                'foomuuri.read_iplist_elements',
+                return_value=(
+                    '@banned',
+                    [('203.0.113.5', 100), ('2001:db8::1', 100)],
+                ),
+            ),
+            mock.patch('foomuuri.OUT', out_buf),
+            mock.patch('foomuuri.verbose'),
+            mock.patch('foomuuri.run_program_rc', return_value=0) as run_mock,
+            mock.patch.object(dyn_cache, 'write') as write_mock,
+        ):
+            self.assertEqual(foomuuri.command_iplist_del(), 0)
+        nft_input = run_mock.call_args.kwargs['stdin']
+        self.assertNotIn('flush set', nft_input)
+        self.assertIn('delete element inet foomuuri banned_4', nft_input)
+        self.assertIn('203.0.113.5,', nft_input)
+        self.assertIn('delete element inet foomuuri banned_6', nft_input)
+        self.assertIn('2001:db8::1,', nft_input)
+        self.assertNotIn('198.51.100.9', nft_input)
+        self.assertIn('add element inet foomuuri banned_4', nft_input)
+        self.assertIn('10.0.0.1,', nft_input)
+        write_mock.assert_called_once_with(dyn_iplists)
+
         self.state.parameters = ['del', '@nope', '10.0.0.1']
         with (
             mock.patch('foomuuri.minimal_config', return_value={}),
@@ -333,7 +379,7 @@ class TestIPListCommands(unittest.TestCase):
             {'@a', '@b'},
         )
         apply_mock.assert_called_once_with(
-            iplists, cache, {'@a', '@b'}, {'@a', '@b'}
+            iplists, cache, {'@a', '@b'}, {'@a', '@b'}, flush_dynamic=True
         )
 
         # Flush specific iplist
@@ -349,7 +395,9 @@ class TestIPListCommands(unittest.TestCase):
         ):
             self.assertEqual(foomuuri.command_iplist_flush(), 0)
         cache.flush_manual.assert_called_once_with('@b')
-        apply_mock.assert_called_once_with(iplists, cache, {'@b'}, {'@b'})
+        apply_mock.assert_called_once_with(
+            iplists, cache, {'@b'}, {'@b'}, flush_dynamic=True
+        )
 
         # Unknown iplist fails
         self.state.parameters = ['flush', '@ghost']

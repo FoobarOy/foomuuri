@@ -35,7 +35,7 @@ class TestIPListOutputValues(unittest.TestCase):
         foomuuri.INTERNAL.command = 'iplist'
         foomuuri.INTERNAL.force = force
         iplists = foomuuri.IPLists()
-        options = foomuuri.IPListSourceOptions()
+        options = foomuuri.IPListOptions()
         options.missing_ok = missing_ok
         iplists[iplist_name] = foomuuri.IPList(
             options=options,
@@ -124,6 +124,51 @@ class TestIPListOutputValues(unittest.TestCase):
         warning.assert_not_called()
         fail.assert_not_called()
         verbose.assert_called_once_with('Updating iplist "@foo", 1 entries')
+
+    def test_dynamic_iplist_not_flushed_on_refresh_only_on_flush(self, *_):
+        """dynamic=yes sets skip flush on refresh/soft, flush on explicit."""
+        iplists = foomuuri.IPLists(
+            {
+                '@banned': foomuuri.IPList(
+                    options=foomuuri.IPListOptions(dynamic=True),
+                    sources=['10.0.0.1'],
+                )
+            }
+        )
+        cache = foomuuri.IPListSourceCache()
+        for force in (0, -1):
+            with self.subTest(force=force):
+                foomuuri.INTERNAL.force = force
+                out_buf: list[str] = []
+                with (
+                    unittest.mock.patch('foomuuri.OUT', out_buf),
+                    unittest.mock.patch('foomuuri.verbose'),
+                ):
+                    ret = foomuuri.iplist_output_values(
+                        iplists, cache, {'@banned'}, {'@banned'}, True
+                    )
+                self.assertEqual(ret, 0)
+                self.assertNotIn('flush set inet foomuuri banned_4', out_buf)
+                self.assertNotIn('flush set inet foomuuri banned_6', out_buf)
+                self.assertIn('add element inet foomuuri banned_4 {', out_buf)
+
+        out_flush: list[str] = []
+        foomuuri.INTERNAL.force = 0
+        with (
+            unittest.mock.patch('foomuuri.OUT', out_flush),
+            unittest.mock.patch('foomuuri.verbose'),
+        ):
+            ret = foomuuri.iplist_output_values(
+                iplists,
+                cache,
+                {'@banned'},
+                {'@banned'},
+                True,
+                flush_dynamic=True,
+            )
+        self.assertEqual(ret, 0)
+        self.assertIn('flush set inet foomuuri banned_4', out_flush)
+        self.assertIn('flush set inet foomuuri banned_6', out_flush)
 
 
 class TestIPListOutputAndApply(unittest.TestCase):
