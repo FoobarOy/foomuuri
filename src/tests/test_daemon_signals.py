@@ -255,3 +255,36 @@ class TestDaemonize(unittest.TestCase):
             foomuuri.CONFIG.fork = 1
             foomuuri.daemonize()
             self.assertEqual(mock_fork.call_count, 2)
+
+    def test_daemonize_uses_os_exit_and_preserves_low_devnull_fd(self):
+        """Parent exits with os._exit(0) and devnull <= 2 is not closed."""
+        with (
+            unittest.mock.patch('foomuuri.CONFIG', foomuuri.Config(fork=1)),
+            unittest.mock.patch('foomuuri.INTERNAL', foomuuri.Internal()),
+            unittest.mock.patch('os.fork', return_value=1234),
+            unittest.mock.patch('os._exit', side_effect=SystemExit) as mock_ex,
+            self.assertRaises(SystemExit),
+        ):
+            foomuuri.daemonize()
+        mock_ex.assert_called_once_with(0)
+
+        with (
+            unittest.mock.patch('foomuuri.CONFIG', foomuuri.Config(fork=1)),
+            unittest.mock.patch('foomuuri.INTERNAL', foomuuri.Internal()),
+            unittest.mock.patch('os.fork', return_value=0),
+            unittest.mock.patch('os.umask'),
+            unittest.mock.patch('os.setsid'),
+            unittest.mock.patch('os.open', return_value=0),
+            unittest.mock.patch('os.dup2') as mock_dup2,
+            unittest.mock.patch('os.close') as mock_close,
+        ):
+            foomuuri.daemonize()
+        self.assertEqual(
+            mock_dup2.call_args_list,
+            [
+                unittest.mock.call(0, 0),
+                unittest.mock.call(0, 1),
+                unittest.mock.call(0, 2),
+            ],
+        )
+        mock_close.assert_not_called()

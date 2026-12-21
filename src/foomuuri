@@ -956,7 +956,7 @@ def daemonize() -> None:
     try:
         pid = os.fork()
         if pid > 0:
-            sys.exit(0)
+            os._exit(0)
     except OSError:
         return
 
@@ -969,17 +969,18 @@ def daemonize() -> None:
     try:
         pid = os.fork()
         if pid > 0:
-            sys.exit(0)
+            os._exit(0)
     except OSError:
         return
 
     # Redirect stdin/out/err
     devnull = os.open(os.devnull, os.O_RDWR)
     try:
-        for stream in (sys.stdin, sys.stdout, sys.stderr):
-            os.dup2(devnull, stream.fileno())
+        for fd in (0, 1, 2):
+            os.dup2(devnull, fd)
     finally:
-        os.close(devnull)
+        if devnull > 2:
+            os.close(devnull)
 
 
 def unlink_pid_file(pid_file: pathlib.PosixPath | None) -> None:
