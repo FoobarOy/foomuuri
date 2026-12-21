@@ -228,6 +228,67 @@ class TestDbusSignals(unittest.TestCase):
             mock_notify.assert_any_call('READY=1')
             mock_notify.assert_any_call('STOPPING=1')
 
+    def test_dbus_sigterm_before_mainloop_run_is_not_lost(self):
+        """SIGTERM arriving before mainloop.run() skips entering the loop."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self.config.run_dir = pathlib.PosixPath(tmpdir)
+            self.config.dbus_firewalld = 'no'
+            run_called = False
+
+            class FakeMainLoop:
+                """Fail if run() is entered after SIGTERM."""
+
+                @staticmethod
+                def run():
+                    """Record unexpected mainloop entry."""
+                    nonlocal run_called
+                    run_called = True
+
+                @staticmethod
+                def quit():
+                    """No-op quit stub."""
+
+            def notify_with_early_sigterm(msg):
+                if msg == 'READY=1':
+                    os.kill(os.getpid(), signal.SIGTERM)
+
+            fake_glib = types.SimpleNamespace(MainLoop=FakeMainLoop)
+            fake_gi_repo = types.SimpleNamespace(GLib=fake_glib)
+            fake_gi = types.SimpleNamespace(repository=fake_gi_repo)
+            fake_obj = unittest.mock.MagicMock()
+
+            with (
+                unittest.mock.patch.dict(
+                    'sys.modules',
+                    {
+                        'gi': fake_gi,
+                        'gi.repository': fake_gi_repo,
+                        'gi.repository.GLib': fake_glib,
+                    },
+                ),
+                unittest.mock.patch(
+                    'foomuuri.minimal_config', return_value={}
+                ),
+                unittest.mock.patch(
+                    'foomuuri.parse_config_zones', return_value={}
+                ),
+                unittest.mock.patch('foomuuri.daemonize'),
+                unittest.mock.patch('foomuuri.verbose'),
+                unittest.mock.patch(
+                    'foomuuri.notify', side_effect=notify_with_early_sigterm
+                ),
+                unittest.mock.patch('dbus.mainloop.glib.DBusGMainLoop'),
+                unittest.mock.patch('dbus.SystemBus'),
+                unittest.mock.patch('dbus.service.BusName'),
+                unittest.mock.patch(
+                    'foomuuri.DbusFoomuuri', return_value=fake_obj
+                ),
+            ):
+                foomuuri.command_dbus()
+
+            self.assertFalse(run_called)
+            fake_obj.remove_from_connection.assert_called_once()
+
 
 class TestDaemonize(unittest.TestCase):
     """Test daemonize() single-fork behavior and resource cleanup."""

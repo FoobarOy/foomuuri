@@ -5099,6 +5099,35 @@ if HAVE_DBUS:
                 error_cb=error_cb,
             )
 
+    def _dbus_run_mainloop(
+        glib: typing.Any, active_loop: list[typing.Any]
+    ) -> None:
+        """Create and run GLib mainloop unless a stop/reload signal arrived."""
+        if INTERNAL.keep_going != 1:
+            return
+        mainloop = glib.MainLoop()
+        active_loop[0] = mainloop
+        if hasattr(glib, 'idle_add'):
+            glib.idle_add(
+                lambda: (
+                    (mainloop.quit() if INTERNAL.keep_going != 1 else 0)
+                    and False
+                )
+            )
+        try:
+            if INTERNAL.keep_going == 1:
+                mainloop.run()
+        finally:
+            active_loop[0] = None
+
+    def _dbus_bind_name(bus: typing.Any, bus_name: str) -> typing.Any:
+        """Acquire a D-Bus bus name or fail cleanly."""
+        try:
+            return dbus.service.BusName(bus_name, bus)
+        except dbus.exceptions.DBusException:
+            fail(f"Can't bind to system D-Bus: {bus_name}")
+        return None
+
     def command_dbus() -> None:
         """Start D-Bus daemon."""
         # Import gi here as it is heavy module to load.
@@ -5111,80 +5140,69 @@ if HAVE_DBUS:
 
         pid_file: pathlib.PosixPath | None = None
         INTERNAL.keep_going = 1
+        active_loop: list[typing.Any] = [None]
+
+        def signal_handler(
+            sig: int, _dummy_frame: types.FrameType | None
+        ) -> None:
+            if sig in {signal.SIGINT, signal.SIGTERM}:
+                INTERNAL.keep_going = 0
+                notify('STOPPING=1')
+            elif INTERNAL.keep_going:
+                INTERNAL.keep_going = 2
+                notify('RELOADING=1')
+            if active_loop[0] is not None:
+                active_loop[0].quit()
+
         try:
             while INTERNAL.keep_going:
+                if INTERNAL.keep_going == 2:  # Reload -> running
+                    INTERNAL.keep_going = 1
+
                 # Read minimal config
                 config = minimal_config()
                 zones = parse_config_zones(config)
                 daemonize()
 
-                # Initialize D-Bus
+                # Install signal handler before binding D-Bus or writing PID
+                for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+                    signal.signal(sig, signal_handler)
+                if INTERNAL.keep_going != 1:
+                    continue
+
+                # Initialize D-Bus, Foomuuri D-Bus calls
                 dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
                 bus = dbus.SystemBus()
-
-                # Foomuuri D-Bus calls
-                try:
-                    foomuuri_name = dbus.service.BusName(
-                        'fi.foobar.Foomuuri1', bus
-                    )
-                    foomuuri_name.get_name()  # Dummy call to get rid of pylint
-                except dbus.exceptions.DBusException:
-                    fail("Can't bind to system D-Bus: fi.foobar.Foomuuri1")
+                foomuuri_name = _dbus_bind_name(bus, 'fi.foobar.Foomuuri1')
                 foomuuri_object = DbusFoomuuri(
                     bus, '/fi/foobar/Foomuuri1', zones
                 )
 
                 # Firewalld emulation calls, if enabled in foomuuri{} config
+                firewalld_name = None
                 firewalld_object = None
                 if CONFIG.dbus_firewalld == 'yes':
-                    try:
-                        firewalld_name = dbus.service.BusName(
-                            'org.fedoraproject.FirewallD1', bus
-                        )
-                        firewalld_name.get_name()  # Dummy call for pylint
-                    except dbus.exceptions.DBusException:
-                        fail(
-                            "Can't bind to system D-Bus: "
-                            'org.fedoraproject.FirewallD1'
-                        )
+                    firewalld_name = _dbus_bind_name(
+                        bus, 'org.fedoraproject.FirewallD1'
+                    )
                     firewalld_object = DbusFirewalld(
                         bus, '/org/fedoraproject/FirewallD1', zones
                     )
 
-                # Define reload/stop signal handler
-                mainloop = gi.repository.GLib.MainLoop()
-
-                def signal_handler(
-                    sig: int,
-                    _dummy_frame: types.FrameType | None,
-                    mainloop: typing.Any = mainloop,
-                ) -> None:
-                    if sig in {signal.SIGINT, signal.SIGTERM}:
-                        INTERNAL.keep_going = 0
-                        notify('STOPPING=1')
-                    else:
-                        notify('RELOADING=1')
-                    mainloop.quit()
-
-                for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
-                    signal.signal(sig, signal_handler)
                 pid_file = CONFIG.run_dir / 'foomuuri-dbus.pid'
                 save_file(pid_file, [str(os.getpid())])
 
                 # Start processing messages
                 verbose('D-Bus handler ready', 0)
                 notify('READY=1')
-                mainloop.run()
+                _dbus_run_mainloop(gi.repository.GLib, active_loop)
 
                 # Reload or stop signal received. Disconnect from D-Bus.
                 foomuuri_object.remove_from_connection()
-                del foomuuri_object
-                del foomuuri_name
+                del foomuuri_object, foomuuri_name
                 if firewalld_object:
                     firewalld_object.remove_from_connection()
-                    del firewalld_object
-                    del firewalld_name
-                del bus
+                del firewalld_object, firewalld_name, bus
         finally:
             unlink_pid_file(pid_file)
 
