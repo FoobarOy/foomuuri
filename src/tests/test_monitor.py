@@ -1,6 +1,7 @@
 """Unit tests for monitor functionality."""
 # pylint: disable=import-error
 
+import os
 import subprocess
 import time
 import unittest
@@ -798,3 +799,60 @@ class TestMonitorHelpersAndStatistics(unittest.TestCase):
         self.assertTrue(saved['isp1_1']['state'])
         self.assertEqual(saved['isp1_2']['type'], 'group')
         self.assertFalse(saved['isp1_2']['state'])
+
+    def test_monitor_read_target_fd_multilines_partial_utf8_and_eof(self):
+        """Drain multiple lines, buffer partial lines, tolerate bad UTF-8."""
+        r_fd, w_fd = os.pipe()
+        os.set_blocking(r_fd, False)
+        reader = os.fdopen(r_fd, 'rb', closefd=True)
+        parsed = []
+        closed = []
+        targets = {'isp1': {'proc': unittest.mock.MagicMock(), 'buf': b''}}
+        try:
+            with (
+                unittest.mock.patch(
+                    'foomuuri.monitor_parse_line',
+                    side_effect=lambda _t, _g, tgt, line: parsed.append(
+                        (tgt, line)
+                    ),
+                ),
+                unittest.mock.patch(
+                    'foomuuri.monitor_close_target',
+                    side_effect=lambda _t, _g, tgt: closed.append(tgt),
+                ),
+            ):
+                # Multiple lines + invalid UTF-8 + incomplete trailing line
+                os.write(w_fd, b'OK\nERROR \xff\npart')
+                foomuuri.monitor_read_target_fd(targets, {}, 'isp1', reader)
+                self.assertEqual(
+                    parsed, [('isp1', 'OK'), ('isp1', 'ERROR \ufffd')]
+                )
+                self.assertEqual(targets['isp1']['buf'], b'part')
+                self.assertEqual(closed, [])
+
+                # Complete partial line + trailing data without newline at EOF
+                os.write(w_fd, b'ial\nfinal')
+                os.close(w_fd)
+                w_fd = -1
+                foomuuri.monitor_read_target_fd(targets, {}, 'isp1', reader)
+                self.assertEqual(
+                    parsed,
+                    [
+                        ('isp1', 'OK'),
+                        ('isp1', 'ERROR \ufffd'),
+                        ('isp1', 'partial'),
+                        ('isp1', 'final'),
+                    ],
+                )
+                self.assertEqual(targets['isp1']['buf'], b'')
+                self.assertEqual(closed, ['isp1'])
+        finally:
+            if w_fd >= 0:
+                os.close(w_fd)
+            reader.close()
+
+    def test_monitor_terminate_targets_handles_missing_proc_key(self):
+        """Missing 'proc' key in target cfg does not raise KeyError."""
+        targets: dict = {'isp1': {}}
+        foomuuri.monitor_terminate_targets(targets)
+        self.assertEqual(targets, {'isp1': {}})

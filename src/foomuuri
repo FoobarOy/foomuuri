@@ -6995,23 +6995,28 @@ def monitor_start_targets(targets: dict, groups: dict) -> None:
         cmd = mangle_fping_command(target, cfg)
         verbose(f'target {target} command: {" ".join(map(str, cmd))}', 2)
         try:
-            cfg['proc'] = subprocess.Popen(
+            proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                encoding='utf-8',
             )
-            verbose(f'target {target} monitoring command started')
-            started_something = True
         except OSError as error:
             verbose(f'target {target} monitoring command failed: {error}', 0)
             cfg['proc'] = None
+            cfg['buf'] = b''
             cfg['proc_restart'] = time.monotonic() + 30
 
             # Mark it as down immediately
             cfg['history'] = [False] * cfg['history_size']
             monitor_update_target(targets, groups, target, False)
+        else:
+            if proc.stdout:
+                os.set_blocking(proc.stdout.fileno(), False)
+            cfg['proc'] = proc
+            cfg['buf'] = b''
+            verbose(f'target {target} monitoring command started')
+            started_something = True
 
     # Small initial sleep so that first read_target() will receive more
     # replies in one go. This helps to get more "target up" events before
@@ -7020,7 +7025,7 @@ def monitor_start_targets(targets: dict, groups: dict) -> None:
         time.sleep(0.5)
 
 
-def monitor_reap_proc(proc: subprocess.Popen[str]) -> None:
+def monitor_reap_proc(proc: subprocess.Popen[bytes]) -> None:
     """Wait for terminated process, kill on timeout, and close stdout."""
     try:
         proc.wait(timeout=0.1)
@@ -7039,15 +7044,54 @@ def monitor_close_target(targets: dict, groups: dict, target: str) -> None:
         f'target {target} monitoring command died, restarting it in 30s', 0
     )
     cfg = targets[target]
-    cfg['proc'].terminate()
+    with contextlib.suppress(OSError):
+        cfg['proc'].terminate()
     monitor_reap_proc(cfg['proc'])
     cfg['proc'] = None
+    cfg['buf'] = b''
     cfg['proc_restart'] = time.monotonic() + 30
     cfg['time'] = []
 
     # Mark it as down immediately
     cfg['history'] = [False] * cfg['history_size']
     monitor_update_target(targets, groups, target, False)
+
+
+def monitor_read_target_fd(
+    targets: dict, groups: dict, target: str, ready_fd: typing.Any
+) -> None:
+    """Read non-blocking stdout bytes and parse all complete lines."""
+    fd = ready_fd.fileno()
+    chunks = []
+    eof = False
+    while True:
+        try:
+            chunk = os.read(fd, 4096)
+        except BlockingIOError:
+            break
+        except OSError:
+            eof = True
+            break
+        if not chunk:
+            eof = True
+            break
+        chunks.append(chunk)
+
+    cfg = targets[target]
+    buf = cfg.get('buf', b'') + b''.join(chunks)
+    while b'\n' in buf:
+        raw_line, buf = buf.split(b'\n', 1)
+        line = raw_line.decode('utf-8', errors='replace').strip()
+        if line:
+            monitor_parse_line(targets, groups, target, line)
+    cfg['buf'] = buf
+    if eof:
+        if buf:
+            line = buf.decode('utf-8', errors='replace').strip()
+            if line:
+                monitor_parse_line(targets, groups, target, line)
+            cfg['buf'] = b''
+        monitor_close_target(targets, groups, target)
 
 
 def monitor_read_targets(
@@ -7059,7 +7103,7 @@ def monitor_read_targets(
 
     # Wait for incoming lines from any client, up to 10 seconds
     readfd: list[typing.Any] = [
-        item['proc'].stdout for item in targets.values() if item['proc']
+        item['proc'].stdout for item in targets.values() if item.get('proc')
     ]
     if wakeup_fd is not None:
         readfd.append(wakeup_fd)
@@ -7072,12 +7116,8 @@ def monitor_read_targets(
                 os.read(ready_fd, 1024)
             continue
         for target, cfg in targets.items():
-            if cfg['proc'] and cfg['proc'].stdout == ready_fd:
-                line = ready_fd.readline()
-                if line:
-                    monitor_parse_line(targets, groups, target, line.strip())
-                else:
-                    monitor_close_target(targets, groups, target)
+            if cfg.get('proc') and cfg['proc'].stdout == ready_fd:
+                monitor_read_target_fd(targets, groups, target, ready_fd)
                 break
 
     # Update all groups
@@ -7087,10 +7127,11 @@ def monitor_read_targets(
 def monitor_terminate_targets(targets: dict) -> None:
     """Terminate all subprocesses."""
     for cfg in targets.values():
-        if cfg['proc']:
-            cfg['proc'].terminate()
+        if cfg.get('proc'):
+            with contextlib.suppress(OSError):
+                cfg['proc'].terminate()
     for cfg in targets.values():
-        if cfg['proc']:
+        if cfg.get('proc'):
             monitor_reap_proc(cfg['proc'])
             cfg['proc'] = None
 
@@ -7179,6 +7220,8 @@ def parse_config_targets(config: dict) -> dict:
             )
 
         # Internal items
+        cfg['proc'] = None
+        cfg['buf'] = b''
         cfg['proc_restart'] = 0  # Start immediately
         cfg['time'] = []  # Statistics
         targets[name] = cfg
@@ -7251,8 +7294,21 @@ def command_monitor() -> int:
     """Monitor targets and run command when their state changes up or down."""
     pid_file: pathlib.PosixPath | None = None
     INTERNAL.keep_going = 1
+
+    # Define reload/stop signal handler
+    def signal_handler(sig: int, _dummy_frame: types.FrameType | None) -> None:
+        if sig in {signal.SIGINT, signal.SIGTERM}:
+            INTERNAL.keep_going = 0
+            notify('STOPPING=1')
+        elif INTERNAL.keep_going:
+            INTERNAL.keep_going = 2
+            notify('RELOADING=1')
+
     try:
         while INTERNAL.keep_going:
+            if INTERNAL.keep_going == 2:  # Reload -> running
+                INTERNAL.keep_going = 1
+
             # Read minimal config
             config = minimal_config()
             targets = parse_config_targets(config)
@@ -7265,17 +7321,6 @@ def command_monitor() -> int:
                 return 0
             daemonize()
 
-            # Define reload/stop signal handler
-            def signal_handler(
-                sig: int, _dummy_frame: types.FrameType | None
-            ) -> None:
-                if sig in {signal.SIGINT, signal.SIGTERM}:
-                    INTERNAL.keep_going = 0
-                    notify('STOPPING=1')
-                else:
-                    INTERNAL.keep_going = 2
-                    notify('RELOADING=1')
-
             wakeup_r, wakeup_w = os.pipe()
             os.set_blocking(wakeup_r, False)
             os.set_blocking(wakeup_w, False)
@@ -7283,9 +7328,10 @@ def command_monitor() -> int:
                 wakeup_w, warn_on_full_buffer=False
             )
             try:
-                INTERNAL.keep_going = 1
                 for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
                     signal.signal(sig, signal_handler)
+                if INTERNAL.keep_going != 1:
+                    continue
                 pid_file = CONFIG.run_dir / 'foomuuri-monitor.pid'
                 save_file(pid_file, [str(os.getpid())])
 

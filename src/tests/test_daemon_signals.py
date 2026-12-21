@@ -142,6 +142,51 @@ class TestMonitorSignals(unittest.TestCase):
             mock_notify.assert_any_call('RELOADING=1')
             mock_notify.assert_any_call('STOPPING=1')
 
+    def test_monitor_sigterm_during_sighup_reload_exits_cleanly(self):
+        """SIGTERM arriving during SIGHUP config reload is not overwritten."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            run_dir = pathlib.PosixPath(tmpdir)
+            self.config.run_dir = run_dir
+            targets = {'isp1': {'statistics_interval': 0}}
+            real_select = select.select
+            reload_calls = 0
+
+            def fake_minimal_config():
+                nonlocal reload_calls
+                reload_calls += 1
+                if reload_calls == 2:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                return {}
+
+            def trigger_sighup_on_select(rlist, wlist, xlist, timeout):
+                os.kill(os.getpid(), signal.SIGHUP)
+                return real_select(rlist, wlist, xlist, timeout)
+
+            with (
+                unittest.mock.patch(
+                    'foomuuri.minimal_config', side_effect=fake_minimal_config
+                ),
+                unittest.mock.patch(
+                    'foomuuri.parse_config_targets', return_value=targets
+                ),
+                unittest.mock.patch(
+                    'foomuuri.parse_config_groups', return_value={}
+                ),
+                unittest.mock.patch('foomuuri.daemonize'),
+                unittest.mock.patch('foomuuri.verbose'),
+                unittest.mock.patch('foomuuri.notify'),
+                unittest.mock.patch('foomuuri.monitor_start_targets'),
+                unittest.mock.patch(
+                    'select.select', side_effect=trigger_sighup_on_select
+                ) as mock_select,
+            ):
+                ret = foomuuri.command_monitor()
+
+            self.assertEqual(ret, 0)
+            self.assertEqual(reload_calls, 2)
+            # Second reload must not re-enter select() after SIGTERM
+            self.assertEqual(mock_select.call_count, 1)
+
 
 @unittest.skipUnless(foomuuri.HAVE_DBUS, 'python-dbus not installed')
 class TestDbusSignals(unittest.TestCase):
