@@ -377,6 +377,7 @@ class Internal(TypedConfig):
         default_factory=dict
     )
     need_invalid_chain: bool = False
+    need_smurfs_chain: bool = False
     # Added without default value to prevent uninitialized use
     keep_going: int = dataclasses.field(init=False)
     post_start: list[str] = dataclasses.field(init=False)
@@ -3285,11 +3286,20 @@ def output_zone(
     if not icmp_before_ct:
         OUT.extend(icmp_lines)
     out(f'meta l4proto {l4proto} jump icmp_allow_{ipv}')
-    invalid_verdict = (
-        'jump invalid_drop' if INTERNAL.need_invalid_chain else 'drop'
+    out(
+        'ct state invalid '
+        f'{"jump invalid_drop" if INTERNAL.need_invalid_chain else "drop"}'
     )
-    out(f'ct state invalid {invalid_verdict}')
-    out(f'jump smurfs_{ipv}')
+    smurfs_verdict = (
+        'jump smurfs_drop' if INTERNAL.need_smurfs_chain else 'drop'
+    )
+    if ipv == 4:
+        out(
+            f'ip saddr != 0.0.0.0 fib saddr type {{ broadcast, multicast }} '
+            f'{smurfs_verdict}'
+        )
+    else:
+        out(f'ip6 saddr ff00::/8 {smurfs_verdict}')
 
     # Allow outgoing IGMP multicast membership reports and incoming IGMP
     # multicast query.
@@ -3335,7 +3345,7 @@ def output_zone(
                 out('fib daddr type multicast drop')
             # else has both, don't output anything
         elif not has_multicast_accept:  # IPv6 doesn't have broadcast
-            out('fib daddr type multicast drop')
+            out('ip6 daddr ff00::/8 drop')
 
     # Unicast (and for outgoing chains, all casts since broadcast/multicast
     # were not outputted separately above).
@@ -3742,19 +3752,12 @@ def output_header(chain_rules: SpecialChainRules) -> None:
             if line:
                 out(line)
 
-    # Built-in ICMP, smurfs, and logging chains
+    # Built-in ICMP and logging/drop chains
     output_icmp_allow()
     need_invalid_chain = needs_drop_chain('invalid', chain_rules)
     need_smurfs_chain = needs_drop_chain('smurfs', chain_rules)
     INTERNAL.need_invalid_chain = need_invalid_chain
-    smurfs_verdict = 'jump smurfs_drop' if need_smurfs_chain else 'drop'
-    out('chain smurfs_4 {')
-    out('ip saddr 0.0.0.0 return')
-    out(f'fib saddr type {{ broadcast, multicast }} {smurfs_verdict}')
-    out('}')
-    out('chain smurfs_6 {')
-    out(f'fib saddr type multicast {smurfs_verdict}')
-    out('}')
+    INTERNAL.need_smurfs_chain = need_smurfs_chain
 
     for chain, needed in (
         ('invalid', need_invalid_chain),

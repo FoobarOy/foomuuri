@@ -121,6 +121,7 @@ def _run_isolated(func, *args, **kwargs):
     buf: list[str] = []
     state = copy.deepcopy(foomuuri.INTERNAL)
     state.need_invalid_chain = False
+    state.need_smurfs_chain = False
     state.zonemap_loop_check = {}
     with (
         mock.patch.object(foomuuri, 'CONFIG', copy.deepcopy(foomuuri.CONFIG)),

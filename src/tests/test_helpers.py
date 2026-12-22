@@ -18,6 +18,7 @@ class TestConntrackHelpers(unittest.TestCase):
         self.state.helpers = {}
         self.state.logrates = {}
         self.state.need_invalid_chain = False
+        self.state.need_smurfs_chain = False
         self.out: list[str] = []
         self.enterContext(mock.patch('foomuuri.CONFIG', self.cfg))
         self.enterContext(mock.patch('foomuuri.INTERNAL', self.state))

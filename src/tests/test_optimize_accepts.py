@@ -284,6 +284,7 @@ class TestDeadChainOmission(unittest.TestCase):
         cfg = copy.deepcopy(foomuuri.CONFIG)
         state = copy.deepcopy(foomuuri.INTERNAL)
         state.need_invalid_chain = False
+        state.need_smurfs_chain = False
         default_rule = foomuuri.Rule(statement='accept')
         extra_rule = foomuuri.Rule(
             protocol='tcp', dport='22', statement='drop'
@@ -335,6 +336,7 @@ class TestDeadChainOmission(unittest.TestCase):
         cfg = copy.deepcopy(foomuuri.CONFIG)
         state = copy.deepcopy(foomuuri.INTERNAL)
         state.need_invalid_chain = False
+        state.need_smurfs_chain = False
 
         def render(rules):
             out: list[str] = []

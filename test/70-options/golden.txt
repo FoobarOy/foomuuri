@@ -43,15 +43,6 @@ table inet foomuuri {
 		} accept
 	}
 
-	chain smurfs_4 {
-		ip saddr 0.0.0.0 return
-		fib saddr type { broadcast, multicast } jump smurfs_drop
-	}
-
-	chain smurfs_6 {
-		fib saddr type multicast jump smurfs_drop
-	}
-
 	chain invalid_drop {
 		log prefix "INVALID DROP " group 2
 		drop
@@ -133,7 +124,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
 		tcp dport 22 log prefix "public->local ACCEPT " group 2 accept
@@ -144,8 +135,8 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
-		fib daddr type multicast drop
+		ip6 saddr ff00::/8 jump smurfs_drop
+		ip6 daddr ff00::/8 drop
 		tcp dport 22 log prefix "public->local ACCEPT " group 2 accept
 		log prefix "public->local DROP " group 2 drop
 	}
@@ -154,7 +145,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		log prefix "local->public REJECT " group 2 reject with icmpx admin-prohibited
 	}
@@ -163,7 +154,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
+		ip6 saddr ff00::/8 jump smurfs_drop
 		log prefix "local->public REJECT " group 2 reject with icmpx admin-prohibited
 	}
 
@@ -171,7 +162,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		log prefix "local->internal REJECT " group 2 reject with icmpx admin-prohibited
 	}
@@ -180,7 +171,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
+		ip6 saddr ff00::/8 jump smurfs_drop
 		log prefix "local->internal REJECT " group 2 reject with icmpx admin-prohibited
 	}
 
@@ -188,7 +179,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		fib daddr type { broadcast, multicast } drop
 		log prefix "public->public DROP " group 2 drop
 	}
@@ -197,8 +188,8 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
-		fib daddr type multicast drop
+		ip6 saddr ff00::/8 jump smurfs_drop
+		ip6 daddr ff00::/8 drop
 		log prefix "public->public DROP " group 2 drop
 	}
 
@@ -206,7 +197,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		fib daddr type { broadcast, multicast } drop
 		log prefix "public->internal DROP " group 2 drop
 	}
@@ -215,8 +206,8 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
-		fib daddr type multicast drop
+		ip6 saddr ff00::/8 jump smurfs_drop
+		ip6 daddr ff00::/8 drop
 		log prefix "public->internal DROP " group 2 drop
 	}
 
@@ -224,7 +215,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
 		log prefix "internal->local DROP " group 2 drop
@@ -234,8 +225,8 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
-		fib daddr type multicast drop
+		ip6 saddr ff00::/8 jump smurfs_drop
+		ip6 daddr ff00::/8 drop
 		log prefix "internal->local DROP " group 2 drop
 	}
 
@@ -243,7 +234,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		fib daddr type { broadcast, multicast } drop
 		log prefix "internal->public DROP " group 2 drop
 	}
@@ -252,8 +243,8 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
-		fib daddr type multicast drop
+		ip6 saddr ff00::/8 jump smurfs_drop
+		ip6 daddr ff00::/8 drop
 		log prefix "internal->public DROP " group 2 drop
 	}
 
@@ -261,7 +252,7 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid jump invalid_drop
-		jump smurfs_4
+		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } jump smurfs_drop
 		fib daddr type { broadcast, multicast } drop
 		log prefix "internal->internal DROP " group 2 drop
 	}
@@ -270,8 +261,8 @@ table inet foomuuri {
 		ct state established,related accept
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid jump invalid_drop
-		jump smurfs_6
-		fib daddr type multicast drop
+		ip6 saddr ff00::/8 jump smurfs_drop
+		ip6 daddr ff00::/8 drop
 		log prefix "internal->internal DROP " group 2 drop
 	}
 
