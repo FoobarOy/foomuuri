@@ -2560,11 +2560,14 @@ def time_only_one(
     return newvalue
 
 
-def time_match_single(rule: Rule, compare: str, value: list[str]) -> str:
+def time_match_single(
+    rule: Rule, compare: str | None, value: list[str]
+) -> str:
     """Return single time compare+value as nft."""
-    if not compare and not value:
+    if compare is None and not value:
         return ''
     time_only_one(rule, None, value)  # Check that value is set
+    compare_nft = '' if compare in {None, '=='} else f'{compare} '
 
     # Parse value to day/hour/time
     wday = None
@@ -2597,14 +2600,14 @@ def time_match_single(rule: Rule, compare: str, value: list[str]) -> str:
         hour = None
     ret = ''
     if wday:
-        ret += f'day {compare}"{wday}" '
+        ret += f'day {compare_nft}"{wday}" '
     if date:
-        ret += f'time {compare}"{date}" '
+        ret += f'time {compare_nft}"{date}" '
     if hour:
         if '-' in hour:  # hh:mm-hh:mm may not be in ", others must
-            ret += f'hour {compare}{hour} '
+            ret += f'hour {compare_nft}{hour} '
         else:
-            ret += f'hour {compare}"{hour}" '
+            ret += f'hour {compare_nft}"{hour}" '
     return ret
 
 
@@ -2612,17 +2615,19 @@ def time_match(rule: Rule) -> str:
     """Convert "time Saturday" to nft, supporting time/day/hour."""
     if not rule.time:
         return ''
-    compare = ''
+    compare: str | None = None
     value = []
     ret = ''
     for item in rule.time.split():
         if Validators.str_comparison_operator(item):
             ret += time_match_single(rule, compare, value)
-            compare = '' if item == '==' else f'{item} '
+            compare = item
             value = []
         else:
             value.append(item)
     ret += time_match_single(rule, compare, value)
+    if not ret:
+        fail(f'{rule.fileline}Invalid "time" value: {rule.time}')
     return ret
 
 

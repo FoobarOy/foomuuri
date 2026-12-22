@@ -25,8 +25,8 @@
   * Ignore `$(shell ...)` inside `#` comments and do not recursively expand
     command output.
 * Fix: Stricter configuration validation: reject conflicting duplicate
-  protocols, unknown `szone`/`dzone` in `any-*` sections, and invalid
-  `rate_mask` values.
+  protocols, unknown `szone`/`dzone` in `any-*` sections, invalid `rate_mask`
+  values, and malformed `time` comparisons.
 * Fix: Handle `multicast accept` correctly in IPv6.
 * Fix: Handle IPv6 suffix mask correctly when mask is in range 113..128.
 * Fix: Signal D-Bus/Monitor daemons and run `pre_start`/`post_start` hooks on
