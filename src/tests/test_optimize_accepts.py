@@ -100,6 +100,48 @@ class TestOptimizeAccepts(unittest.TestCase):
             ],
         )
 
+    def test_coalesces_overlapping_port_ranges(self):
+        """Overlapping ports/ranges coalesce so anonymous sets stay valid."""
+        lines = [
+            'chain foo {',
+            'udp dport { 3478-3479, 8801-8810 } accept',
+            'udp dport { 19302-19309, 3478 } accept',
+            'tcp dport 1000-2000 accept',
+            'tcp dport 1500-2500 accept',
+            'tcp dport 1200 accept',
+            'drop',
+            '}',
+        ]
+        self.assertEqual(
+            self._optimize(lines),
+            [
+                'chain foo {',
+                'udp dport { 19302-19309, 3478-3479, 8801-8810 } accept',
+                'tcp dport 1000-2500 accept',
+                'drop',
+                '}',
+            ],
+        )
+        # Adjacent single ports stay separate (hash set, not interval)
+        self.assertEqual(
+            foomuuri.single_or_set('21 22'),
+            '{ 21, 22 }',
+        )
+        # Negated overlapping ranges and mixed uid/gid names coalesce cleanly
+        self.assertEqual(
+            foomuuri.single_or_set('!= 80 80-90'),
+            '!= 80-90',
+        )
+        self.assertEqual(
+            foomuuri.single_or_set('root 1000 1000-2000', quote='non_numeric'),
+            '{ "root", 1000-2000 }',
+        )
+        # Inverted ranges are left untouched for nft/validation to reject
+        self.assertEqual(
+            foomuuri.single_or_set('500-100 200'),
+            '{ 200, 500-100 }',
+        )
+
     def test_side_effect_rules_act_as_barriers(self):
         """Never hoist merged rules above side-effecting/stateful rules."""
         pfx = 'ip saddr 10.0.0.1 tcp dport 80'

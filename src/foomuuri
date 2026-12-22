@@ -2341,6 +2341,52 @@ def suffix_mask(values: list[str], compare: str, fileline: str = '') -> str:
 NUMERIC_OR_RANGE_RE = re.compile(r'^[0-9]+(?:-[0-9]+)?$')
 
 
+def coalesce_numeric_ranges(values: list[str]) -> list[str]:
+    """Coalesce overlapping decimal integers and integer ranges.
+
+    Anonymous nftables sets do not support auto-merge and fail with
+    "conflicting intervals specified" when elements overlap (e.g., 3478 and
+    3478-3479). Only overlapping intervals are merged so adjacent single
+    numbers (e.g., 21, 22) keep using hash sets.
+    """
+    if len(values) < 2 or not any('-' in value for value in values):
+        return values
+
+    intervals: list[tuple[int, int]] = []
+    other: list[str] = []
+    for value in values:
+        if NUMERIC_OR_RANGE_RE.fullmatch(value):
+            if '-' in value:
+                start_s, end_s = value.split('-', 1)
+                start, end = int(start_s), int(end_s)
+                if start > end:
+                    other.append(value)
+                    continue
+                intervals.append((start, end))
+            else:
+                num = int(value)
+                intervals.append((num, num))
+        else:
+            other.append(value)
+
+    if len(intervals) < 2:
+        return values
+
+    intervals.sort()
+    merged: list[tuple[int, int]] = [intervals[0]]
+    for start, end in intervals[1:]:
+        prev_start, prev_end = merged[-1]
+        if start <= prev_end:
+            merged[-1] = (prev_start, max(prev_end, end))
+        else:
+            merged.append((start, end))
+
+    return other + [
+        str(start) if start == end else f'{start}-{end}'
+        for start, end in merged
+    ]
+
+
 def single_or_set(
     data: str | list | set,
     fileline: str = '',
@@ -2390,6 +2436,10 @@ def single_or_set(
         '/-' in value and not value.startswith('@') for value in values
     ):
         return suffix_mask(values, compare, fileline)
+
+    # Coalesce overlapping numeric intervals for anonymous sets
+    if quote != 'always':
+        values = coalesce_numeric_ranges(values)
 
     # Single item
     if len(values) == 1 and ' ' not in values[0]:
