@@ -1,5 +1,5 @@
 """Test IPListSourceCache._append_or_overwrite()."""
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import time
 import unittest

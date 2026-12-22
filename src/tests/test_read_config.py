@@ -1,5 +1,5 @@
 """Basic unit tests of read_config()."""
-# pylint: disable=invalid-name,import-error,too-many-public-methods
+# pylint: disable=import-error,too-many-public-methods
 # ruff: file-ignore[too-many-public-methods]
 
 import contextlib

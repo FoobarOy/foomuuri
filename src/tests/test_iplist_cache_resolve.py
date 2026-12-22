@@ -1,5 +1,5 @@
 """Test IPListSourceCache operations."""
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import copy
 import time

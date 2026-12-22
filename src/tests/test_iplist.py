@@ -1,5 +1,5 @@
 """Basic unit tests of IPList classes."""
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import collections.abc
 import unittest

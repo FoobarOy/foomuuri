@@ -1,5 +1,5 @@
 """Test iplist_collect_resolve_list()."""
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import unittest
 

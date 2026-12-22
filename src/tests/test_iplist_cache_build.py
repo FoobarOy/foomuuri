@@ -1,6 +1,6 @@
 """Test IPListValue.from_sources()."""
 
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import copy
 import unittest

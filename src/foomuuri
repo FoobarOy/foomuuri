@@ -115,7 +115,7 @@ class Validators:
         return value in {'==', '!=', '<', '>', '<=', '>='}
 
 
-class Converters:  # pylint: disable=too-few-public-methods
+class Converters:
     """Type converters collection."""
 
     @staticmethod
@@ -1503,7 +1503,6 @@ def parse_config_foomuuri(config: dict) -> None:
     they need recursion_limit. For that reason do config.get() instead
     of pop(), and call strip_quotes().
     """
-    # pylint: disable=too-many-branches
     CONFIG.reset()
     for fileline, raw_line in config.get('foomuuri', []):
         line = [strip_quotes(item) for item in raw_line]
@@ -4562,7 +4561,6 @@ if HAVE_DBUS:
         """D-Bus server for Foomuuri."""
 
         # pylint: disable=invalid-name  # dbus method names
-        # pylint: disable=too-many-arguments,too-many-positional-arguments
 
         polkit = None
 
@@ -4978,7 +4976,6 @@ if HAVE_DBUS:
         """D-Bus server for firewalld emulation."""
 
         # pylint: disable=invalid-name  # dbus method names
-        # pylint: disable=too-many-arguments,too-many-positional-arguments
 
         @dbus.service.method(
             'org.fedoraproject.FirewallD1.zone',
@@ -5954,9 +5951,6 @@ class IPListSourceCache(collections.UserDict[str, IPListSourceCacheEntry]):
         now: int,
     ) -> None:
         """Append or overwrite addresses to source."""
-        # pylint: disable=too-many-arguments
-        # pylint: disable=too-many-positional-arguments
-
         entry = self._ensure_entry(source)
         if options.overwrite:
             entry['ip'] = addresses
@@ -6841,8 +6835,6 @@ def monitor_state_command(
     targets: dict, groups: dict, cfg: dict, grouptarget: str, name: str
 ) -> None:
     """Run command if group/target state changes."""
-    # pylint: disable=too-many-locals
-
     # Log state change
     updown = 'up' if cfg['state'] else 'down'
     now = time.monotonic()

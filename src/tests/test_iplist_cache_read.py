@@ -1,6 +1,6 @@
 """Test IPListSourceCache.read()."""
 
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import json
 import time

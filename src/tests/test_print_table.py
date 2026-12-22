@@ -1,5 +1,5 @@
 """Basic unit tests of print_table()."""
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import io
 import unittest

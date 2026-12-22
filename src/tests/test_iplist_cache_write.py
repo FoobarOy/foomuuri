@@ -1,5 +1,5 @@
 """Test IPListSourceCache.write()."""
-# pylint: disable=invalid-name,import-error
+# pylint: disable=import-error
 
 import unittest
 import unittest.mock
