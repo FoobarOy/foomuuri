@@ -910,11 +910,11 @@ def nft_command(
     )
 
 
-def nft_json(cmd: str) -> dict | None:
+def nft_json(cmd: str, *, terse: bool = False) -> dict | None:
     """Run "nft --json cmd", return its output as json, ignore errors."""
     if not cmd:
         return {}
-    args = CONFIG.nft_bin + ['--json', cmd]
+    args = CONFIG.nft_bin + (['--terse'] if terse else []) + ['--json', cmd]
     verbose(join_args(args), 2)
     try:
         proc = subprocess.run(
@@ -5345,7 +5345,7 @@ def resolve_one_hostname(hostname: str) -> set | None:
 def active_sets() -> set[str]:
     """Return set names in currently active firewall."""
     ret = set()
-    data = nft_json('list sets table inet foomuuri')
+    data = nft_json('list sets table inet foomuuri', terse=True)
     if not data:
         return ret
     for item in data['nftables']:
