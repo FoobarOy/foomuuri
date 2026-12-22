@@ -168,7 +168,7 @@ table inet foomuuri {
 		fib daddr type broadcast udp dport 67 accept
 		ip protocol igmp ip daddr 224.0.0.1 accept
 		fib daddr type { broadcast, multicast } drop
-		udp dport { 123, 53, 67, 853 } accept
+		udp dport { 53, 67, 123, 853 } accept
 		tcp dport { 22, 53, 853 } accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "internal-localhost REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
@@ -182,7 +182,7 @@ table inet foomuuri {
 		ip6 saddr ff00::/8 drop
 		fib daddr type multicast ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept
 		ip6 daddr ff00::/8 drop
-		udp dport { 123, 53, 853 } accept
+		udp dport { 53, 123, 853 } accept
 		tcp dport { 22, 53, 853 } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "internal-localhost REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
@@ -194,8 +194,8 @@ table inet foomuuri {
 		meta l4proto icmp jump icmp_allow_4
 		ct state invalid drop
 		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } drop
-		udp dport { 123, 443, 53, 853 } accept
-		tcp dport { 22, 25, 443, 53, 80, 853 } accept
+		udp dport { 53, 123, 443, 853 } accept
+		tcp dport { 22, 25, 53, 80, 443, 853 } accept
 		ip protocol igmp ip daddr 224.0.0.22 accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
@@ -207,8 +207,8 @@ table inet foomuuri {
 		meta l4proto ipv6-icmp jump icmp_allow_6
 		ct state invalid drop
 		ip6 saddr ff00::/8 drop
-		udp dport { 123, 443, 53, 853 } accept
-		tcp dport { 22, 25, 443, 53, 80, 853 } accept
+		udp dport { 53, 123, 443, 853 } accept
+		tcp dport { 22, 25, 53, 80, 443, 853 } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "localhost-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
@@ -220,8 +220,8 @@ table inet foomuuri {
 		ct state invalid drop
 		ip saddr != 0.0.0.0 fib saddr type { broadcast, multicast } drop
 		fib daddr type { broadcast, multicast } drop
-		udp dport { 123, 19302-19309, 3478, 443, 53, 853 } accept
-		tcp dport { 143, 22, 25, 443, 53, 80, 853 } accept
+		udp dport { 53, 123, 443, 853, 3478, 19302-19309 } accept
+		tcp dport { 22, 25, 53, 80, 143, 443, 853 } accept
 		update @_lograte_set_4 { ip saddr limit rate 1/second burst 3 packets } log prefix "internal-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}
@@ -233,8 +233,8 @@ table inet foomuuri {
 		ct state invalid drop
 		ip6 saddr ff00::/8 drop
 		ip6 daddr ff00::/8 drop
-		udp dport { 123, 19302-19309, 3478, 443, 53, 853 } accept
-		tcp dport { 143, 22, 25, 443, 53, 80, 853 } accept
+		udp dport { 53, 123, 443, 853, 3478, 19302-19309 } accept
+		tcp dport { 22, 25, 53, 80, 143, 443, 853 } accept
 		update @_lograte_set_6 { ip6 saddr limit rate 1/second burst 3 packets } log prefix "internal-public REJECT " level info flags skuid
 		reject with icmpx admin-prohibited
 	}

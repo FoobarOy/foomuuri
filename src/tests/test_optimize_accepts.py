@@ -33,7 +33,7 @@ class TestOptimizeAccepts(unittest.TestCase):
             self._optimize(lines),
             [
                 'chain foo {',
-                'tcp dport { 22, 443, 80 } accept',
+                'tcp dport { 22, 80, 443 } accept',
                 'drop',
                 '}',
             ],
@@ -116,7 +116,7 @@ class TestOptimizeAccepts(unittest.TestCase):
             self._optimize(lines),
             [
                 'chain foo {',
-                'udp dport { 19302-19309, 3478-3479, 8801-8810 } accept',
+                'udp dport { 3478-3479, 8801-8810, 19302-19309 } accept',
                 'tcp dport 1000-2500 accept',
                 'drop',
                 '}',
@@ -139,7 +139,7 @@ class TestOptimizeAccepts(unittest.TestCase):
         # Inverted ranges are left untouched for nft/validation to reject
         self.assertEqual(
             foomuuri.single_or_set('500-100 200'),
-            '{ 200, 500-100 }',
+            '{ 500-100, 200 }',
         )
 
     def test_side_effect_rules_act_as_barriers(self):
@@ -179,7 +179,7 @@ class TestOptimizeAccepts(unittest.TestCase):
                         'chain test_4 {',
                         'tcp dport { 22, 25 } accept',
                         barrier,
-                        'tcp dport { 443, 80 } accept',
+                        'tcp dport { 80, 443 } accept',
                         '}',
                     ],
                 )
@@ -206,7 +206,7 @@ class TestOptimizeAccepts(unittest.TestCase):
             self._optimize(lines),
             [
                 'chain test_4 {',
-                'ip saddr 10.0.0.1 tcp dport { 443, 80 } accept',
+                'ip saddr 10.0.0.1 tcp dport { 80, 443 } accept',
                 'ip saddr 10.0.0.2 tcp dport 22 accept',
                 'tcp dport { 8080, 8443 } meta skuid "root" accept',
                 'tcp dport { 135, 139, 445 } drop',
@@ -232,7 +232,7 @@ class TestOptimizeAccepts(unittest.TestCase):
             [
                 'chain test_4 {',
                 'tcp dport 22 accept',
-                'tcp dport { 443, 80 } meta skuid "counter" accept',
+                'tcp dport { 80, 443 } meta skuid "counter" accept',
                 'icmp type redirect accept',
                 '}',
             ],

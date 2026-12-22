@@ -2342,14 +2342,14 @@ NUMERIC_OR_RANGE_RE = re.compile(r'^[0-9]+(?:-[0-9]+)?$')
 
 
 def coalesce_numeric_ranges(values: list[str]) -> list[str]:
-    """Coalesce overlapping decimal integers and integer ranges.
+    """Sort values and coalesce overlapping decimal integers and ranges.
 
     Anonymous nftables sets do not support auto-merge and fail with
     "conflicting intervals specified" when elements overlap (e.g., 3478 and
     3478-3479). Only overlapping intervals are merged so adjacent single
     numbers (e.g., 21, 22) keep using hash sets.
     """
-    if len(values) < 2 or not any('-' in value for value in values):
+    if len(values) < 2:
         return values
 
     intervals: list[tuple[int, int]] = []
@@ -2369,8 +2369,9 @@ def coalesce_numeric_ranges(values: list[str]) -> list[str]:
         else:
             other.append(value)
 
-    if len(intervals) < 2:
-        return values
+    result = sorted(set(other))
+    if not intervals:
+        return result
 
     intervals.sort()
     merged: list[tuple[int, int]] = [intervals[0]]
@@ -2381,7 +2382,7 @@ def coalesce_numeric_ranges(values: list[str]) -> list[str]:
         else:
             merged.append((start, end))
 
-    return other + [
+    return result + [
         str(start) if start == end else f'{start}-{end}'
         for start, end in merged
     ]
@@ -2437,16 +2438,19 @@ def single_or_set(
     ):
         return suffix_mask(values, compare, fileline)
 
-    # Coalesce overlapping numeric intervals for anonymous sets
-    if quote != 'always':
-        values = coalesce_numeric_ranges(values)
+    # Sort values and coalesce overlapping numeric intervals for anonymous sets
+    values = (
+        sorted(set(values))
+        if quote == 'always'
+        else coalesce_numeric_ranges(values)
+    )
 
     # Single item
     if len(values) == 1 and ' ' not in values[0]:
         return compare + values[0]
 
     # Multiple, use "{set}"
-    return f'{compare}{{ {", ".join(sorted(set(values)))} }}'
+    return f'{compare}{{ {", ".join(values)} }}'
 
 
 def netmask_to_and(masklist: str, ipv: int, fileline: str) -> str:
